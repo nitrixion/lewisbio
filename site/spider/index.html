@@ -25,11 +25,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <style>
 #snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;display:none}
-#snow i{position:absolute;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite}
+#snow i{will-change:transform;position:absolute;top:-10px;border-radius:50%;background:#fff;animation:fall linear infinite}
 @keyframes fall{to{transform:translate(var(--dx),calc(100dvh + 20px))}}
-#lights{position:absolute;left:0;bottom:0;width:100%;height:24px;overflow:visible;pointer-events:none;display:none}
+#lights{position:absolute;left:0;bottom:0;width:100%;height:24px;pointer-events:none;display:none}
+#lights svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #lights path{fill:none;stroke:#5d9198;stroke-width:1.5}
-#lights ellipse{animation:glow 3.6s ease-in-out infinite}
+#lights i{position:absolute;width:6px;height:9px;margin:-4.5px 0 0 -3px;border-radius:50%;animation:glow 3.6s ease-in-out infinite}
 @keyframes glow{50%{opacity:.72}}
 .xmas #snow,.xmas #lights{display:block}
 .xmas header{padding-bottom:28px}
@@ -45,7 +46,7 @@ header b{color:var(--ink);font-size:20px;font-weight:600;font-variant-numeric:ta
 <svg id="web" aria-hidden="true"><path id="webp"/></svg>
 <div id="snow" aria-hidden="true"></div>
 <header>
- <svg id="lights" aria-hidden="true"></svg>
+ <div id="lights" aria-hidden="true"></div>
  <h1>Spider</h1>
  <p>Score<b id="score">500</b></p>
  <p>Moves<b id="moves">0</b></p>
@@ -57,7 +58,7 @@ header b{color:var(--ink);font-size:20px;font-weight:600;font-variant-numeric:ta
 .slot,.card{position:absolute;left:0;top:0;width:var(--w);height:var(--h);border-radius:calc(var(--w)*.11)}
 .slot{border:1.5px solid var(--line);background:#0a323a99}
 .slot.on{border-color:#fff;background:#ffffff2e}
-.card{background:var(--card);color:var(--black);box-shadow:0 0 0 .7px #0b2429b0,0 1px 2px #0005;transition:transform .24s cubic-bezier(.2,.75,.3,1);will-change:transform;overflow:hidden;cursor:pointer}
+.card{background:var(--card);color:var(--black);box-shadow:0 0 0 .7px #0b2429b0,0 1px 2px #0005;transition:transform .24s cubic-bezier(.2,.75,.3,1);contain:strict;overflow:hidden;cursor:pointer}
 .still .card{transition:none}
 .card.r{color:var(--red)}
 .four .card.s2{color:#0b6b3a}.four .card.s3{color:#1559b8}
@@ -72,12 +73,12 @@ header b{color:var(--ink);font-size:20px;font-weight:600;font-variant-numeric:ta
  repeating-conic-gradient(from 0deg at 50% 50%,#ffffff60 0 3deg,#0000 4deg 45deg),var(--red)}
 .xmas .card::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-16 -16 32 32'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath transform='rotate(0)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3Cpath transform='rotate(60)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3Cpath transform='rotate(120)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3Cpath transform='rotate(180)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3Cpath transform='rotate(240)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3Cpath transform='rotate(300)' d='M0 0V-13M0-7L-4-11M0-7L4-11'/%3E%3C/g%3E%3C/svg%3E") center/86% no-repeat,var(--red)}
 .card.d::after{visibility:visible}
-.card.drag{transition:none;box-shadow:0 0 0 .7px #0b2429,0 9px 18px #0008}
+.card.drag{transition:none;will-change:transform;box-shadow:0 0 0 .7px #0b2429,0 5px 9px #0007}
 .card.hint{box-shadow:0 0 0 3px #fff,0 0 14px 4px #ffffffb0}
 .card.no{animation:no .28s}
 @keyframes no{25%{translate:-4px 0}75%{translate:4px 0}}
-#bug{position:absolute;left:0;top:0;width:34px;height:40px;margin-left:-17px;pointer-events:none;z-index:3000;opacity:0;transform:translate(var(--x,50vw),-60px);transition:transform .55s cubic-bezier(.3,1.3,.5,1),opacity .2s}
-#bug.on{opacity:1}
+#bug{position:absolute;left:0;top:0;width:34px;height:40px;margin-left:-17px;pointer-events:none;z-index:3000;opacity:0;visibility:hidden;transform:translate(var(--x,50vw),-60px);transition:transform .55s cubic-bezier(.3,1.3,.5,1),opacity .2s,visibility 0s .2s}
+#bug.on{opacity:1;visibility:visible;transition-delay:0s}
 #bug{overflow:visible}#body{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}#hat{display:none}.xmas #hat{display:block}.xmas #body{transform:rotate(180deg);transform-origin:17px 20px}
 .xmas nav::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:7px;pointer-events:none;background:radial-gradient(50% 100% at 50% 100%,#e4f1f2 96%,#0000) 0 100%/74px 7px repeat-x,radial-gradient(50% 100% at 50% 100%,#e4f1f2 95%,#0000) 31px 100%/53px 5px repeat-x}
 #help{position:absolute;left:var(--hx,50%);bottom:calc(8px + var(--h)/2);translate:-50% 50%;z-index:3050;min-height:46px;padding:0 20px;border-radius:23px;background:#f1f7f6;color:#0b2429;font-size:19px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px #0007}
@@ -269,9 +270,9 @@ function web(){const w=innerWidth,h=innerHeight,R=Math.hypot(w,h),cx=w*.93,cy=-1
  for(let r=34,s=26;r<R;r+=s,s*=1.13)for(let i=0;i<9;i++){const a=A[i],b=A[i+1],m=(a+b)/2,q=r*.86,P=(t,l)=>`${(cx+Math.cos(t)*l).toFixed(1)} ${(cy+Math.sin(t)*l).toFixed(1)}`;d+=`M${P(a,r)}Q${P(m,q)} ${P(b,r)}`}
  $('webp').setAttribute('d',d);festive()}
 
-function festive(){let h='';const w=$('lights').clientWidth||innerWidth,n=Math.max(4,Math.round(w/92)),s=w/n,C=['#ff5a45','#ffd166','#58c98b','#f4fbfb'];let d='M0 3',b=0;
- for(let i=0;i<n;i++){d+=`q${s/2} 18 ${s} 0`;for(const t of[.2,.5,.8]){const x=(i+t)*s,y=3+36*t*(1-t);h+=`<ellipse cx="${x.toFixed(1)}" cy="${(y+5).toFixed(1)}" rx="2.900" ry="4.300" fill="${C[b%4]}" style="animation-delay:${-(b++*1.3%3.6).toFixed(1)}s"/>`}}
- $('lights').innerHTML=`<path d="${d}"/>`+h}
+function festive(){let h='';const w=document.querySelector('header').clientWidth,n=Math.max(4,Math.round(w/92)),s=w/n,C=['#ff5a45','#ffd166','#58c98b','#f4fbfb'];let d='M0 3',b=0;
+ for(let i=0;i<n;i++){d+=`q${s/2} 18 ${s} 0`;for(const t of[.2,.5,.8]){const x=(i+t)*s,y=3+36*t*(1-t);h+=`<i style="left:${x.toFixed(1)}px;top:${(y+5).toFixed(1)}px;background:${C[b%4]};animation-delay:${-(b++*1.3%3.6).toFixed(1)}s"></i>`}}
+ $('lights').innerHTML=`<svg><path d="${d}"/></svg>`+h}
 $('snow').innerHTML=Array.from({length:26},(_,i)=>{const z=2+i*7%4,t=13+i*5%12;return `<i style="left:${(i*37.7)%100}%;width:${z}px;height:${z}px;opacity:${.3+z*.09};--dx:${i%2?34:-28}px;--sy:${(i*23)%100}%;animation-duration:${t}s;animation-delay:-${(i*3.7)%t}s"></i>`}).join('');
 
 /* ---------- winning: eight runs become an eight-spoked web ---------- */
@@ -287,7 +288,9 @@ stage.addEventListener('pointerdown',e=>{if(busy||drag||G.won||e.button)return;u
  const a=G.cols.findIndex(c=>c.includes(id));if(a<0)return;const i=G.cols[a].indexOf(id);
  if(!G.up[id])return;if(i<runStart(G.cols[a])){shake(G.cols[a].slice(i));return say(why(G.cols[a],i))}
  stage.setPointerCapture(e.pointerId);const ys=place(a);
- drag={p:e.pointerId,a,i,ids:G.cols[a].slice(i),x:e.clientX,y:e.clientY,ox:colX(a),ys:ys.slice(i),on:false}});
+ drag={p:e.pointerId,a,i,ids:G.cols[a].slice(i),x:e.clientX,y:e.clientY,ox:colX(a),ys:ys.slice(i),on:false,slop:e.pointerType==='mouse'?4:8};
+ // lift at once, so the card is ready to follow the very first movement
+ drag.ids.forEach((id,n)=>{const el=els[id];clearTimeout(el._z);el._t='';el.classList.add('drag');el.style.transitionDelay='0ms';el.style.zIndex=2000+n})});
 // Explain why the stack starting at i can't be lifted, or has nowhere to go
 const full=id=>({1:'ace',11:'jack',12:'queen',13:'king'}[rank(id)]||N[rank(id)])+' of '+SN[suit(id)];
 function why(c,i){while(i<c.length-1&&suit(c[i])===suit(c[i+1])&&rank(c[i])===rank(c[i+1])+1)i++;
@@ -295,17 +298,22 @@ function why(c,i){while(i<c.length-1&&suit(c[i])===suit(c[i+1])&&rank(c[i])===ra
 function stuck(d){if(!G.cols.some((c,k)=>k!==d.a&&fits(d.ids[0],k)))say(rank(d.ids[0])===13?'A king needs an empty column':`No open ${({11:'jack',12:'queen',13:'king'})[rank(d.ids[0])+1]||N[rank(d.ids[0])+1]} or empty column for this`)}
 function target(dx){const x=drag.ox+dx;let best=-1,bd=cw*.95;for(let k=0;k<10;k++){const d=Math.abs(colX(k)-x);if(k!==drag.a&&d<bd&&fits(drag.ids[0],k)){bd=d;best=k}}
  return Math.abs(dx)<cw*.4?-1:best}
-stage.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.p)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
- if(!drag.on&&Math.hypot(dx,dy)<7)return;drag.on=true;
- drag.ids.forEach((id,n)=>{const el=els[id];clearTimeout(el._z);el.classList.add('drag');el.style.transitionDelay='0ms';el.style.zIndex=2000+n;el._t='';el.style.transform=`translate(${drag.ox+dx}px,${drag.ys[n]+dy}px)`});
- unhint();const t=target(dx);if(t>=0){const c=G.cols[t];(c.length?(els[c.at(-1)].classList.add('hint')):slots[t].classList.add('on'))}});
-function end(e){if(!drag||e.pointerId!==drag.p)return;const d=drag,t=d.on&&e.type==='pointerup'?target(e.clientX-d.x):-1;drag=null;unhint();
+// Mice report many moves per frame: note the latest position, then draw once per frame.
+let lit=null;
+function light(k){if(k===(lit?lit.k:-1))return;if(lit)lit.el.classList.remove(lit.c);lit=null;
+ if(k>=0){const c=G.cols[k];lit=c.length?{k,el:els[c.at(-1)],c:'hint'}:{k,el:slots[k],c:'on'};lit.el.classList.add(lit.c)}}
+function follow(){const d=drag;if(!d)return;d.raf=0;const dx=d.mx-d.x,dy=d.my-d.y;
+ d.ids.forEach((id,n)=>els[id].style.transform=`translate(${d.ox+dx}px,${d.ys[n]+dy}px)`);light(target(dx))}
+stage.addEventListener('pointermove',e=>{const d=drag;if(!d||e.pointerId!==d.p)return;d.mx=e.clientX;d.my=e.clientY;
+ // the card follows from the first pixel; slop only decides whether letting go counts as a tap
+ if(Math.hypot(d.mx-d.x,d.my-d.y)>=d.slop)d.on=true;d.raf||=requestAnimationFrame(follow)});
+function end(e){if(!drag||e.pointerId!==drag.p)return;const d=drag,t=d.on&&e.type==='pointerup'?target(e.clientX-d.x):-1;drag=null;cancelAnimationFrame(d.raf);light(-1);
  d.ids.forEach(id=>els[id].classList.remove('drag'));
  if(d.on){if(t>=0)move(d.a,d.i,t);else{draw();if(e.type==='pointerup')stuck(d)}return}
- if(e.type!=='pointerup')return;
+ if(e.type!=='pointerup')return draw();
  let best=-1,bv=0;G.cols.forEach((c,k)=>{if(k===d.a||!fits(d.ids[0],k))return;
   const v=!c.length?(d.i?1:0):suit(c.at(-1))===suit(d.ids[0])?100+c.length-runStart(c):10;if(v>bv){bv=v;best=k}});
- if(best>=0)move(d.a,d.i,best);else{shake(d.ids);stuck(d)}}
+ if(best>=0)move(d.a,d.i,best);else{draw();shake(d.ids);stuck(d)}}
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 function shake(ids){for(const i of ids){els[i].classList.remove('no');void els[i].offsetWidth;els[i].classList.add('no')}}
 
