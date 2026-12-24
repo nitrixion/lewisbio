@@ -74,7 +74,7 @@ function plan(m, p, b) {
   if (danger && Math.random() < b.lv.dodge * (m.size === 1 ? .5 : p.role === 'q' ? 1 : .6)) return go(wrap(p.x - Math.sign(dxTo(p.x, danger.x) || 1) * 110), Math.max(52, Math.min(p.y, danger.y) - 60));
   if (p.role === 'q') {
     const free = A.pods.map((g, i) => [g, i]).filter(([g, i]) => m.pods[i] !== p.team).sort((x, y) => far(p, x[0].x, x[0].y) - far(p, y[0].x, y[0].y))[0];
-    if (free && far(p, free[0].x, free[0].y) < 330 && Math.random() < .5) return go(free[0].x, free[0].y - 6);
+    if (free && far(p, free[0].x, free[0].y) < 330 && Math.random() < .2) return go(free[0].x, free[0].y - 6);
   }
   // a queen guards her half and picks her fights; knights roam, and only some go hunting for the crown
   const home = A.queen[p.team], hunter = p.role === 'k' && (p.s + m.round + (m.clock / 1500 | 0)) % 3 === 0;

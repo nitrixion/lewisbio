@@ -7,6 +7,7 @@ export const PER = 5, SEATS = PER * 2, JAR_GOALS = [0, 0, 8, 12, 15, 19]; // dro
 export const DUSK = 110 * HZ; // after this the beetle hurries, so no round drags on
 export const teamOf = s => (s < PER ? 0 : 1);
 export const isQueenSeat = s => s % PER === 0;
+export const POD_TICKS = 30, CLAIM_TICKS = 8 * HZ; // half a second to change; a queen's claim wears off after eight
 export const inPlay = (s, size) => s % PER < size;
 
 const DT = 1 / HZ;
@@ -97,7 +98,7 @@ export function newMatch(arenaIdx = 0, size = 4) {
 export function newRound(m) {
   const A = ARENAS[m.arena];
   Object.assign(m, { phase: 'count', t: 3 * HZ, clock: 0, winner: -1, how: '', jar: [0, 0], lives: [QUEEN_LIVES, QUEEN_LIVES],
-    dew: A.dew.map(() => 0), pods: A.pods.map(() => -1), beetle: { x: W / 2, rider: -1, face: 1 } });
+    dew: A.dew.map(() => 0), pods: A.pods.map(() => -1), podT: A.pods.map(() => 0), beetle: { x: W / 2, rider: -1, face: 1 } });
   m.p = Array.from({ length: SEATS }, (_, s) => spawn(m, { s, team: teamOf(s), kills: m.p?.[s].kills || 0, brought: m.p?.[s].brought || 0 }));
   for (const p of m.p) if (!inPlay(p.s, m.size)) { p.off = 1; p.dead = 1; } // empty seat
 }
@@ -116,6 +117,9 @@ function kill(m, a, b) {
   say(m, b.role === 'q' ? 'queen' : 'kill', b.x, b.y - 12, b.team);
   if (b.role === 'q' && --m.lives[b.team] <= 0) win(m, 1 - b.team, 'crown');
 }
+// cocoons: touching the shell is enough, and these two answers are also what the screen shows
+export const touchesPod = (p, g) => near(p, g, 26, 24);
+export const podOpen = (m, p, i) => p.role === 'g' && !p.ride && !!p.dew && (m.pods[i] < 0 || m.pods[i] === p.team) && !(ARENAS[m.arena].pods[i].kind === 'swift' && p.swift);
 const near = (a, b, rx, ry) => Math.abs(dxTo(a.x, b.x)) < rx && Math.abs(a.y - b.y) < ry;
 
 // inputs: one bitmask per seat
@@ -154,7 +158,7 @@ export function step(m, inputs) {
   }
   for (const p of order) {
     if (p.dead > 0) continue;
-    if (p.role === 'q') { A.pods.forEach((g, i) => { if (m.pods[i] !== p.team && near(p, g, 20, 26)) { m.pods[i] = p.team; say(m, 'claim', g.x, g.y - 16, p.team); } }); continue; }
+    if (p.role === 'q') { A.pods.forEach((g, i) => { if (!touchesPod(p, g)) return; if (m.pods[i] !== p.team) { m.pods[i] = p.team; say(m, 'claim', g.x, g.y - 16, p.team); } m.podT[i] = CLAIM_TICKS; }); continue; }
     if (p.role !== 'g' || p.ride) continue;
     // hop onto the beetle from above; landing on an enemy rider bops them off
     if (!p.dew && p.vy > 0 && !(p.noRide > 0) && p.y > GROUND - 34 && p.y < GROUND - 8 && Math.abs(p.x - bt.x) < 26) {
@@ -171,13 +175,14 @@ export function step(m, inputs) {
     } else {
       const j = A.jar[p.team];
       if (Math.abs(p.x - j[0]) < 20 && Math.abs(p.y - j[1]) < 26) { p.dew = 0; p.pod = 0; p.brought++; say(m, 'jar', j[0], j[1] - 20, p.team); if (++m.jar[p.team] >= m.goal) win(m, p.team, 'jar'); continue; }
-      const gi = A.pods.findIndex((g, i) => (m.pods[i] < 0 || m.pods[i] === p.team) && near(p, g, 15, 14) && !(g.kind === 'swift' && p.swift));
-      if (gi >= 0 && !p.air) {
-        if (++p.pod >= 42) { p.pod = 0; p.dew = 0; if (A.pods[gi].kind === 'wing') { p.role = 'k'; p.inv = 20; } else p.swift = 1; say(m, 'morph', p.x, p.y - 12, p.team); }
-      } else p.pod = 0;
+      const gi = A.pods.findIndex((g, i) => touchesPod(p, g) && podOpen(m, p, i));
+      if (gi >= 0) {
+        if (++p.pod >= POD_TICKS) { p.pod = 0; p.dew = 0; if (A.pods[gi].kind === 'wing') { p.role = 'k'; p.inv = 20; } else p.swift = 1; say(m, 'morph', p.x, p.y - 12, p.team); }
+      } else if (p.pod > 0) p.pod--; // stepping off drains slowly instead of starting over
     }
   }
   for (let i = 0; i < m.dew.length; i++) if (m.dew[i] > 0) m.dew[i]--;
+  for (let i = 0; i < m.pods.length; i++) if (m.podT[i] > 0 && --m.podT[i] === 0) m.pods[i] = -1;
   // fights
   for (let i = 0; i < m.size; i++) for (let j = PER; j < PER + m.size; j++) {
     const a = m.p[i], b = m.p[j];
@@ -201,6 +206,6 @@ export function unpackPlayer(a, s) {
   return { s, team: teamOf(s), role: ROLE[r], swift, dew, x, y, vx, vy, face, air, dead, inv, ride, pod, stun, held, drop, coy, buf, pf, kills, brought };
 }
 export const pack = m => ({ a: m.arena, z: m.size, o: m.goal, r: m.round, h: m.phase, t: m.t, c: m.clock, w: m.winner, y: m.how, n: m.wins, j: m.jar, l: m.lives,
-  d: m.dew.map(v => (v ? 1 : 0)).join(''), g: m.pods, b: [R(m.beetle.x), m.beetle.rider, m.beetle.face], p: m.p.map(packPlayer), e: m.ev });
+  d: m.dew.map(v => (v ? 1 : 0)).join(''), g: m.pods, q: m.podT, b: [R(m.beetle.x), m.beetle.rider, m.beetle.face], p: m.p.map(packPlayer), e: m.ev });
 export const unpack = s => ({ arena: s.a, size: s.z, goal: s.o, round: s.r, phase: s.h, t: s.t, clock: s.c, winner: s.w, how: s.y, wins: s.n, jar: s.j, lives: s.l,
-  dew: [...s.d].map(Number), pods: s.g, beetle: { x: s.b[0], rider: s.b[1], face: s.b[2] }, p: s.p.map(unpackPlayer), ev: s.e });
+  dew: [...s.d].map(Number), pods: s.g, podT: s.q, beetle: { x: s.b[0], rider: s.b[1], face: s.b[2] }, p: s.p.map(unpackPlayer), ev: s.e });

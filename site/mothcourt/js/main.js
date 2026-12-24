@@ -116,7 +116,7 @@ function startMatch() {
   m = S.newMatch(Math.random() * S.ARENAS.length | 0, size); bots = seats.map(() => newBot(level)); remote = seats.map(() => ({ q: [], last: 0, ack: 0 }));
   running = true; paused = false; enter(); tellLobby();
 }
-function enter() { lastEv = 0; clearBits(); snaps = []; pred = null; pending = []; seq = 0; err = [0, 0]; hinted = ''; acc = 0; $('sheet').hidden = true; show(null); wake(true); }
+function enter() { lastEv = 0; clearBits(); nope = {}; touching = {}; snaps = []; pred = null; pending = []; seq = 0; err = [0, 0]; hinted = ''; acc = 0; $('sheet').hidden = true; show(null); wake(true); }
 function hostTick(bits) {
   const inp = m.p.map((p, s) => {
     if (s === mySeat) return bits; if (!S.inPlay(s, size)) return 0; if (!seats[s]) return think(m, p, bots[s]);
@@ -238,7 +238,7 @@ function hints(v) {
   else if (v.phase === 'end') { key = 'e' + v.round; h = `${TEAM[v.winner].name} ${HOW[v.how]}`; }
   else if (v.phase === 'play') {
     if (p.dead > 0) { key = 'dead'; h = p.role === 'q' ? `Queen down. ${v.lives[p.team]} left` : 'Back in a moment'; }
-    else if (!told.dew && p.role === 'g' && p.dew) { key = 'dew'; h = `Take it to the ${TEAM[p.team].name} jar or a cocoon`; }
+    else if (!told.dew && p.role === 'g' && p.dew) { key = 'dew'; h = `Take it to the ${TEAM[p.team].name} jar, or any cocoon with a ring`; }
     else if (!told.wing && p.role === 'k') { key = 'wing'; h = 'You have wings. Hit from above'; }
     else if (!told.ride && p.ride) { key = 'ride'; h = 'Hold on. Jump to get off'; }
     else if (v.clock > S.DUSK && v.clock < S.DUSK + 150) { key = 'dusk'; h = 'The beetle is speeding up'; }
@@ -246,6 +246,9 @@ function hints(v) {
   if (key !== hinted) { hinted = key; clearTimeout(hints.t); const el = $('hint'); el.textContent = h || el.textContent; el.classList.toggle('off', !h); if (key in told) hints.t = setTimeout(() => { told[key] = 1; el.classList.add('off'); }, 2600); }
   const lab = p.role === 'g' ? (p.ride ? 'Hop off' : 'Jump') : 'Flap'; const sp = $('btn').firstElementChild; if (sp.textContent !== lab) sp.textContent = lab;
 }
+// when I walk my grub into a cocoon that won't take it, that cocoon bounces red, once per touch
+let nope = {}, touching = {};
+function refusals(v, t) { const me = v.p[mySeat], ok = v.phase === 'play' && !me.dead && me.role === 'g' && !me.ride; S.ARENAS[v.arena].pods.forEach((g, i) => { const on = ok && S.touchesPod(me, g); if (on && !touching[i] && !S.podOpen(v, me, i)) nope[i] = t; touching[i] = on; }); }
 const told = { dew: 0, wing: 0, ride: 0 };
 
 // ---------- the loop ----------
@@ -265,7 +268,8 @@ function frame(now) {
   sx.setTransform(1, 0, 0, 1, 0, 0); sx.fillStyle = '#0c2624'; sx.fillRect(0, 0, stage.width, stage.height);
   if (!v) { $('hint').textContent = 'Joining the match…'; $('hint').classList.remove('off'); return; }
   if (!link) events(m.ev);
-  draw(sx, v, { ...view, t: now / 1000, dt: paused ? 0 : dt, me: mySeat, names: seats.map(p => p?.name) });
+  refusals(v, now / 1000);
+  draw(sx, v, { ...view, nope, t: now / 1000, dt: paused ? 0 : dt, me: mySeat, names: seats.map(p => p?.name) });
   if (link && link.quiet() > 2500) { hinted = '?'; $('hint').textContent = 'Waiting for the host…'; $('hint').classList.remove('off'); } else hints(v);
   if (v.phase === 'over') { if (shown !== 'over') { shown = 'over'; results(v); } } else { if (shown === 'over') $('sheet').hidden = true; shown = v.phase; }
 }

@@ -1,5 +1,5 @@
 // Everything you see in the arena is drawn here, from simple shapes.
-import { ARENAS, W, H, GROUND, QUEEN_LIVES, ROUNDS_TO_WIN, wrap } from './sim.js';
+import { ARENAS, W, H, GROUND, QUEEN_LIVES, ROUNDS_TO_WIN, POD_TICKS, CLAIM_TICKS, podOpen, wrap } from './sim.js';
 export const HUD = 40; // room kept above the arena for the scoreboard
 let xmas = false; export const setChristmas = v => { xmas = v; };
 export const TEAM = [{ name: 'Ember', c: '#ff7043', d: '#b93a1c', l: '#ffc2a6' }, { name: 'Frost', c: '#8ad4ff', d: '#2f7fb8', l: '#e0f5ff' }];
@@ -97,11 +97,18 @@ function jar(x, y, t, n, goal) {
 }
 export function label(s, x, y, size, col, align = 'center', line) { c.font = `${size}px Lilita, sans-serif`; c.textAlign = align; c.textBaseline = 'middle'; if (line) { c.lineJoin = 'round'; c.strokeStyle = line; c.lineWidth = size * .24; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); }
 const bolt = (x, y, s, f) => poly([[x + 2 * s, y - 8 * s], [x - 5 * s, y + 1.5 * s], [x - .5 * s, y + 1.5 * s], [x - 2 * s, y + 8 * s], [x + 5 * s, y - 2 * s], [x + .5 * s, y - 2 * s]], f);
-function pod(g, owner, t) {
-  const { x, y } = g, col = owner < 0 ? CREAM : TEAM[owner].c, dk = owner < 0 ? '#a08a52' : TEAM[owner].d, b = Math.sin(t * 2 + x) * .6;
+// The one "bring your dew here" sign, shared by cocoons and your jar: a soft ring that breathes outward
+function beckon(x, y, r, t) {
+  const f = still ? .35 : (t * .8) % 1; c.strokeStyle = '#d9fff6'; c.lineWidth = 2.6; c.globalAlpha = .75 * (1 - f); c.beginPath(); c.arc(x, y, r + f * 13, 0, TAU); c.stroke();
+  c.globalAlpha = .2 + (still ? 0 : Math.sin(t * 5) * .06); ell(x, y, r + 3, r + 3, '#d9fff6'); c.globalAlpha = 1;
+}
+function pod(g, owner, t, left = 0, age = 9) {
+  const no = age < .5 ? 1 - age / .5 : 0, red = no > .25; // refused: one small red bounce
+  const x = g.x, y = g.y - (no && !still ? Math.abs(Math.sin(age * 12.6)) * 9 * no : 0), col = red ? '#f0705f' : owner < 0 ? CREAM : TEAM[owner].c, dk = red ? '#a02c24' : owner < 0 ? '#a08a52' : TEAM[owner].d, b = Math.sin(t * 2 + x) * .6;
   c.globalAlpha = .16; ell(x, y - 17, 25, 25, col); c.globalAlpha = 1;
   ell(x, y - 17, 13.5, 18 + b, dk); ell(x, y - 18, 11, 15.5 + b, col);
   c.strokeStyle = dk; c.lineWidth = 1.4; for (const k of [-9, 7]) { c.beginPath(); c.ellipse(x, y - 18 + k, 9.5, 3, 0, .15, Math.PI - .15); c.stroke(); }
+  if (owner >= 0 && left > 0) { c.strokeStyle = TEAM[owner].c; c.lineWidth = 3; c.beginPath(); c.arc(x, g.y - 17, 20, -Math.PI / 2, -Math.PI / 2 + TAU * left / CLAIM_TICKS); c.stroke(); } // time left on the claim
   if (g.kind === 'swift') bolt(x, y - 18, .95, INK); else { ell(x - 4.6, y - 20, 4.8, 3.4, INK, .5); ell(x + 4.6, y - 20, 4.8, 3.4, INK, -.5); ell(x - 3.6, y - 14.5, 3, 2.6, INK, -.4); ell(x + 3.6, y - 14.5, 3, 2.6, INK, .4); }
 }
 function eyes(x, y, s, look = 1) { for (const d of [-1, 1]) { ell(x + d * 3.1 * s, y, 2.7 * s, 3.1 * s, '#fff'); ell(x + d * 3.1 * s + look * .9 * s, y + .4 * s, 1.4 * s, 1.8 * s, INK); } }
@@ -181,11 +188,13 @@ function hudSide(m, v) {
 // ---------- the whole picture ----------
 // view: {k: px per world unit, ox, oy: world origin on the canvas}
 export function draw(ctx, m, o) {
-  c = ctx; const { k, t, dt, me = -1, names = [], hudOn = true, ox = 0, oy = 0 } = o, A = ARENAS[m.arena];
+  c = ctx; const { k, t, dt, me = -1, names = [], nope = {}, hudOn = true, ox = 0, oy = 0 } = o, A = ARENAS[m.arena];
   c.save(); c.translate(ox, oy); const pics = scenery(m.arena, k); c.drawImage(pics[Math.floor(t * 1.4) % pics.length], 0, 0); c.scale(k, k);
   c.beginPath(); c.rect(0, 0, W, H); c.clip();
+  const mine = me >= 0 && m.phase === 'play' && !m.p[me].dead && m.p[me].dew ? m.p[me] : null; // I am carrying dew: show where it can go
+  if (mine) { const j = A.jar[mine.team]; beckon(j[0], j[1] - 23, 27, t); A.pods.forEach((g, i) => { if (podOpen(m, mine, i)) beckon(g.x, g.y - 17, 25, t); }); }
   if (m.size > 1) A.jar.forEach((j, i) => jar(j[0], j[1], i, m.jar[i], m.goal));
-  if (m.size > 1) A.pods.forEach((g, i) => pod(g, m.pods[i], t));
+  if (m.size > 1) A.pods.forEach((g, i) => pod(g, m.pods[i], t, m.podT[i], nope[i] == null ? 9 : t - nope[i]));
   if (m.size > 1) A.dew.forEach((d, i) => { if (!m.dew[i]) dewdrop(d[0], d[1] - 9 + Math.sin(t * 3 + i) * 1.5, .9); });
   if (m.size > 1) beetle(m.beetle, t, m.beetle.rider >= 0);
   const list = [...m.p].sort((a, b) => (a.s === me) - (b.s === me));
@@ -196,7 +205,7 @@ export function draw(ctx, m, o) {
       if (p.s === me) { const b = Math.sin(t * 6) * 2, top = p.role === 'q' ? -54 : p.dew ? -50 : -42; c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 15, 4, 0, 0, TAU); c.stroke(); poly([[-7, top - 9 + b], [7, top - 9 + b], [0, top + b]], '#fff'); }
       else if (names[p.s]) label(names[p.s], 0, p.role === 'q' ? -56 : p.dew ? -52 : -43, 14, T.l, 'center', INK);
       if (p.inv > 0 && p.inv % 12 < 5) c.globalAlpha = .45;
-      if (p.pod > 0) { c.save(); c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(0, -16, 24, -Math.PI / 2, -Math.PI / 2 + TAU * p.pod / 42); c.stroke(); c.restore(); }
+      if (p.pod > 0) { c.save(); c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(0, -16, 24, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, p.pod / POD_TICKS)); c.stroke(); c.restore(); }
       if (p.stun > 12) label('?', 0, -36, 16, '#ffd84d', 'center', INK);
       c.scale(p.face < 0 ? -1.2 : 1.2, 1.2); if (p.role === 'g') grub(p, T, t); else moth(p, T, t, p.role === 'q'); c.restore();
     }
