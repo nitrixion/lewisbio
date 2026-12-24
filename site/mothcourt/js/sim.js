@@ -1,10 +1,13 @@
 // Moth Court rules. No drawing, no networking: the host runs this, and tests run it in Node.
 export const W = 840, H = 440, GROUND = 412, HZ = 60;
 export const LEFT = 1, RIGHT = 2, DOWN = 4, JUMP = 8;
-export const JAR_GOAL = 15, QUEEN_LIVES = 3, ROUNDS_TO_WIN = 2, SEATS = 8;
+export const QUEEN_LIVES = 3, ROUNDS_TO_WIN = 2;
+// Ten seats: 0-4 Ember, 5-9 Frost, a queen first on each side. A match uses the first `size` seats of each side.
+export const PER = 5, SEATS = PER * 2, JAR_GOALS = [0, 0, 8, 12, 15, 19]; // drops to fill the jar, by team size
 export const DUSK = 110 * HZ; // after this the beetle hurries, so no round drags on
-export const teamOf = s => (s < 4 ? 0 : 1);
-export const isQueenSeat = s => s % 4 === 0;
+export const teamOf = s => (s < PER ? 0 : 1);
+export const isQueenSeat = s => s % PER === 0;
+export const inPlay = (s, size) => s % PER < size;
 
 const DT = 1 / HZ;
 export const wrap = x => ((x % W) + W) % W;
@@ -87,8 +90,8 @@ export function move(p, bits, A) {
 }
 
 // ---------- match ----------
-export function newMatch(arenaIdx = 0) {
-  const m = { arena: arenaIdx, round: 0, wins: [0, 0], ev: [], evId: 0 };
+export function newMatch(arenaIdx = 0, size = 4) {
+  const m = { arena: arenaIdx, size, goal: JAR_GOALS[size], round: 0, wins: [0, 0], ev: [], evId: 0 };
   newRound(m); return m;
 }
 export function newRound(m) {
@@ -96,10 +99,11 @@ export function newRound(m) {
   Object.assign(m, { phase: 'count', t: 3 * HZ, clock: 0, winner: -1, how: '', jar: [0, 0], lives: [QUEEN_LIVES, QUEEN_LIVES],
     dew: A.dew.map(() => 0), pods: A.pods.map(() => -1), beetle: { x: W / 2, rider: -1, face: 1 } });
   m.p = Array.from({ length: SEATS }, (_, s) => spawn(m, { s, team: teamOf(s), kills: m.p?.[s].kills || 0, brought: m.p?.[s].brought || 0 }));
+  for (const p of m.p) if (!inPlay(p.s, m.size)) { p.off = 1; p.dead = 1; } // empty seat
 }
 function spawn(m, p) {
   const A = ARENAS[m.arena], q = isQueenSeat(p.s), at = (q ? A.queen : A.spawn)[p.team];
-  return Object.assign(p, { role: q ? 'q' : 'g', swift: 0, dew: 0, x: at[0] + (q ? 0 : (p.s % 4 - 2) * 22), y: at[1], vx: 0, vy: 0,
+  return Object.assign(p, { role: q ? 'q' : 'g', swift: 0, dew: 0, x: at[0] + (q ? 0 : (p.s % PER - 2.5) * 18), y: at[1], vx: 0, vy: 0,
     face: p.team ? -1 : 1, air: 0, pf: A.plats.findIndex(s => s.y === at[1] && at[0] >= s.x && at[0] <= s.x + s.w),
     dead: 0, inv: q ? 130 : 60, ride: 0, pod: 0, stun: 0, held: 0, drop: 0, coy: 0, buf: 0 });
 }
@@ -130,6 +134,7 @@ export function step(m, inputs) {
   const order = m.clock & 1 ? m.p : [...m.p].reverse(); // take turns going first, so neither side wins ties
   const bt = m.beetle;
   for (const p of order) {
+    if (p.off) continue;
     const bits = inputs[p.s] | 0;
     if (p.inv > 0) p.inv--;
     if (p.dead > 0) { if (--p.dead <= 0) spawn(m, p); continue; }
@@ -165,7 +170,7 @@ export function step(m, inputs) {
       for (let i = 0; i < A.dew.length; i++) if (!m.dew[i] && Math.abs(dxTo(p.x, A.dew[i][0])) < 15 && Math.abs(p.y - A.dew[i][1]) < 20) { m.dew[i] = 20 * HZ; p.dew = 1; say(m, 'pick', p.x, p.y - 10, p.team); break; }
     } else {
       const j = A.jar[p.team];
-      if (Math.abs(p.x - j[0]) < 20 && Math.abs(p.y - j[1]) < 26) { p.dew = 0; p.pod = 0; p.brought++; say(m, 'jar', j[0], j[1] - 20, p.team); if (++m.jar[p.team] >= JAR_GOAL) win(m, p.team, 'jar'); continue; }
+      if (Math.abs(p.x - j[0]) < 20 && Math.abs(p.y - j[1]) < 26) { p.dew = 0; p.pod = 0; p.brought++; say(m, 'jar', j[0], j[1] - 20, p.team); if (++m.jar[p.team] >= m.goal) win(m, p.team, 'jar'); continue; }
       const gi = A.pods.findIndex((g, i) => (m.pods[i] < 0 || m.pods[i] === p.team) && near(p, g, 15, 14) && !(g.kind === 'swift' && p.swift));
       if (gi >= 0 && !p.air) {
         if (++p.pod >= 42) { p.pod = 0; p.dew = 0; if (A.pods[gi].kind === 'wing') { p.role = 'k'; p.inv = 20; } else p.swift = 1; say(m, 'morph', p.x, p.y - 12, p.team); }
@@ -174,7 +179,7 @@ export function step(m, inputs) {
   }
   for (let i = 0; i < m.dew.length; i++) if (m.dew[i] > 0) m.dew[i]--;
   // fights
-  for (let i = 0; i < 4; i++) for (let j = 4; j < 8; j++) {
+  for (let i = 0; i < m.size; i++) for (let j = PER; j < PER + m.size; j++) {
     const a = m.p[i], b = m.p[j];
     if (a.dead || b.dead || a.inv || b.inv || !near(a, b, 21, 23)) continue;
     const ha = a.role !== 'g', hb = b.role !== 'g';
@@ -195,7 +200,7 @@ export function unpackPlayer(a, s) {
   const [r, swift, dew, x, y, vx, vy, face, air, dead, inv, ride, pod, stun, held, drop, coy, buf, pf, kills, brought] = a;
   return { s, team: teamOf(s), role: ROLE[r], swift, dew, x, y, vx, vy, face, air, dead, inv, ride, pod, stun, held, drop, coy, buf, pf, kills, brought };
 }
-export const pack = m => ({ a: m.arena, r: m.round, h: m.phase, t: m.t, c: m.clock, w: m.winner, y: m.how, n: m.wins, j: m.jar, l: m.lives,
+export const pack = m => ({ a: m.arena, z: m.size, o: m.goal, r: m.round, h: m.phase, t: m.t, c: m.clock, w: m.winner, y: m.how, n: m.wins, j: m.jar, l: m.lives,
   d: m.dew.map(v => (v ? 1 : 0)).join(''), g: m.pods, b: [R(m.beetle.x), m.beetle.rider, m.beetle.face], p: m.p.map(packPlayer), e: m.ev });
-export const unpack = s => ({ arena: s.a, round: s.r, phase: s.h, t: s.t, clock: s.c, winner: s.w, how: s.y, wins: s.n, jar: s.j, lives: s.l,
+export const unpack = s => ({ arena: s.a, size: s.z, goal: s.o, round: s.r, phase: s.h, t: s.t, clock: s.c, winner: s.w, how: s.y, wins: s.n, jar: s.j, lives: s.l,
   dew: [...s.d].map(Number), pods: s.g, beetle: { x: s.b[0], rider: s.b[1], face: s.b[2] }, p: s.p.map(unpackPlayer), ev: s.e });

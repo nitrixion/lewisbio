@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Moth Court</title>
-<meta name="description" content="A free 4v4 party game for phones. Three ways to win: take the crown, fill the jar, or ride the beetle home. Nothing to buy, installs from this link.">
+<meta name="description" content="A free party game for phones, from 1v1 to 5v5. Three ways to win: take the crown, fill the jar, or ride the beetle home. Nothing to buy, installs from this link.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!--site-->
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Moth Court">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="Moth Court">
-<meta property="og:description" content="Free 4v4 party game for iPhone and Android. Tap to play, no store needed.">
+<meta property="og:description" content="Free party game for iPhone and Android. Tap to play, no store needed.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://lewisb.io/mothcourt/icons/share.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -27,11 +27,11 @@
 
 <main id="home" class="screen">
   <h1>Moth Court</h1>
-  <p class="lead">Take the crown, fill the jar, or ride the beetle home. Four against four.</p>
+  <p class="lead">Take the crown, fill the jar, or ride the beetle home. Up to five a side.</p>
   <label class="field" for="nick">Your name <input id="nick" maxlength="10" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
   <button id="solo" class="big">Play now</button>
   <div class="two online"><button id="host" class="alt">Host friends</button><button id="join" class="alt">Join a game</button></div>
-  <div class="links"><button id="how">How to play</button><button id="install" hidden>Install</button><button id="fullhome" class="full" hidden>Full screen</button><button id="mute" aria-pressed="false">Sound on</button></div>
+  <div class="links"><button id="how">How to play</button><button id="install" hidden>Install</button><button id="fullhome" class="full" hidden>Full screen</button><button id="mute" aria-pressed="false">Sound on</button><button id="xmas" aria-pressed="false">Christmas on</button></div>
   <p id="preview" hidden>This is the single-player preview. Friends and installing switch on when the game is on its own web address.</p>
 </main>
 
@@ -50,6 +50,7 @@
   </div>
   <h2 id="lobbytitle">Pick your spot</h2>
   <div id="seats"></div>
+  <div class="seg" id="size" role="group" aria-label="Players on each side"><span>Players</span><button data-n="1">1v1</button><button data-n="2">2v2</button><button data-n="3">3v3</button><button data-n="4">4v4</button><button data-n="5">5v5</button></div>
   <div class="seg" id="level" role="group" aria-label="Computer players"><span>Bots</span><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
   <button id="start" class="big">Start</button>
   <p class="note" id="lobbymsg" role="status"></p>
@@ -72,7 +73,7 @@
   <canvas id="howart" width="680" height="150" role="img" aria-label="A queen moth, a jar of dew and the glow beetle"></canvas>
   <ul>
     <li><strong>Crown.</strong> Knock out the other queen three times.</li>
-    <li><strong>Jar.</strong> Carry 15 drops of dew to your jar, one at a time.</li>
+    <li><strong>Jar.</strong> Carry dew to your jar, one drop at a time, until it is full.</li>
     <li><strong>Beetle.</strong> Drop onto the glow beetle and ride it to your lantern.</li>
   </ul>
   <p>Grubs carry dew and ride the beetle but can't fight. Stand at a winged cocoon with a drop of dew to become a knight, or at a lightning cocoon to get faster.</p>

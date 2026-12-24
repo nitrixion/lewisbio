@@ -1,6 +1,7 @@
 // Everything you see in the arena is drawn here, from simple shapes.
-import { ARENAS, W, H, GROUND, JAR_GOAL, QUEEN_LIVES, ROUNDS_TO_WIN, wrap } from './sim.js';
+import { ARENAS, W, H, GROUND, QUEEN_LIVES, ROUNDS_TO_WIN, wrap } from './sim.js';
 export const HUD = 40; // room kept above the arena for the scoreboard
+let xmas = false; export const setChristmas = v => { xmas = v; };
 export const TEAM = [{ name: 'Ember', c: '#ff7043', d: '#b93a1c', l: '#ffc2a6' }, { name: 'Frost', c: '#8ad4ff', d: '#2f7fb8', l: '#e0f5ff' }];
 const INK = '#0c2624', CREAM = '#fbf1cf', TAU = Math.PI * 2;
 let c; // current context
@@ -12,8 +13,8 @@ const rnd = s => { let v = s * 9301 + 49297; return () => ((v = (v * 9301 + 4929
 const SCENE = [{ sky: '#1f5a52', far: '#194b45', mid: '#133c38', moon: [610, 120, 78] }, { sky: '#1d4f63', far: '#194455', mid: '#133643', moon: [235, 150, 92] }, { sky: '#4d3550', far: '#412c46', mid: '#33233a', moon: [420, 170, 104] }];
 const cache = new Map();
 function scenery(ai, k) {
-  const key = ai + '@' + k.toFixed(2); if (cache.has(key)) return cache.get(key);
-  if (cache.size > 5) cache.clear();
+  const key = ai + '@' + k.toFixed(2) + xmas; if (cache.has(key)) return cache.get(key);
+  if (cache.size > 2) cache.clear();
   const cv = document.createElement('canvas'); cv.width = Math.ceil(W * k); cv.height = Math.ceil(H * k);
   const keep = c; c = cv.getContext('2d'); c.scale(k, k);
   const S = SCENE[ai], A = ARENAS[ai], r = rnd(ai + 3);
@@ -27,6 +28,7 @@ function scenery(ai, k) {
     for (let j = 0; j < 5; j++) ell(x + (r() - .5) * w * 3.4, top - r() * 55, w * (1 + r() * .7), w * (.7 + r() * .5), col);
   }
   c.fillStyle = S.mid; for (let x = -10; x < W; x += 11) { const h = 18 + r() * 34; c.beginPath(); c.moveTo(x, GROUND + 4); c.quadraticCurveTo(x + 3, GROUND - h * .6, x + (r() - .5) * 22, GROUND - h); c.quadraticCurveTo(x + 9, GROUND - h * .5, x + 12, GROUND + 4); c.fill(); }
+  if (xmas) for (const [x, s] of PINES[ai]) pine(x, GROUND + 2, s, r);
   // ground
   c.fillStyle = '#3b2419'; c.fillRect(0, GROUND, W, H - GROUND); c.fillStyle = '#a9c24e'; c.fillRect(0, GROUND, W, 6);
   c.fillStyle = '#7f9a38'; for (let x = 0; x < W; x += 13) { c.beginPath(); c.arc(x + 6, GROUND + 6, 4 + r() * 3.5, 0, Math.PI); c.fill(); }
@@ -40,15 +42,52 @@ function scenery(ai, k) {
     c.fillStyle = '#7f9a38'; for (let x = s.x + 2; x < s.x + s.w - 4; x += 9 + r() * 9) { c.beginPath(); c.arc(x, s.y + 3, 2.5 + r() * 3, 0, Math.PI); c.fill(); }
     if (r() > .35) { const x = s.x + 10 + r() * (s.w - 20); ell(x, s.y + 17, 7, 3.2, '#7f9a38', .9); ell(x + 6, s.y + 15, 6, 3, '#a9c24e', -.5); }
   }
+  if (xmas) winter(A, r);
   // lantern posts: where each side parks the beetle
   A.goal.forEach((x, t) => { c.fillStyle = '#3b2419'; c.fillRect(x - 2.5, GROUND - 58, 5, 58); c.fillRect(x - (t ? 18 : 0), GROUND - 58, 18, 4); const lx = x + (t ? -15 : 15); c.globalAlpha = .22; ell(lx, GROUND - 42, 20, 20, TEAM[t].c); c.globalAlpha = 1; c.fillStyle = INK; c.beginPath(); c.roundRect(lx - 7, GROUND - 53, 14, 20, 4); c.fill(); ell(lx, GROUND - 43, 5, 7, TEAM[t].c); ell(lx, GROUND - 42, 2.5, 4, TEAM[t].l); });
-  c = keep; cache.set(key, cv); return cv;
+  const set = [cv]; // with lights on, keep one picture per twinkle pattern so each frame stays cheap
+  if (xmas) { set.length = 0; for (let i = 0; i < 3; i++) { const q = document.createElement('canvas'); q.width = cv.width; q.height = cv.height; c = q.getContext('2d'); c.drawImage(cv, 0, 0); c.scale(k, k); lights(A, i); set.push(q); } }
+  c = keep; cache.set(key, set); return set;
 }
+
+// ---------- Christmas: trees, snow and lights; looks only, nothing here changes the rules ----------
+const PINES = [[[172, .95], [306, 1.35], [640, 1.15]], [[158, 1.2], [505, .95], [690, 1.1]], [[165, 1.05], [555, 1.3], [672, .9]]];
+const BULB = ['#ffd166', '#ff5a45', '#7fd68a', '#fbf1cf'], SNOW = '#f2f8f7', SHADE = '#bcd8dc';
+function pine(x, y, s, r) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#3b2419'; c.fillRect(-6, -18, 12, 18);
+  [[-12, 46, 46], [-44, 37, 42], [-74, 27, 38]].forEach(([b, w, h], i) => {
+    c.fillStyle = ['#1c6148', '#227253', '#2a8460'][i]; c.beginPath(); c.moveTo(0, b - h); c.lineTo(w, b); c.quadraticCurveTo(w / 2, b + 8, 0, b + 3); c.quadraticCurveTo(-w / 2, b + 8, -w, b); c.closePath(); c.fill();
+    c.fillStyle = SNOW; c.beginPath(); c.moveTo(0, b - h); c.lineTo(w * .42, b - h * .56); c.quadraticCurveTo(w * .26, b - h * .42, w * .14, b - h * .56); c.quadraticCurveTo(0, b - h * .34, -w * .16, b - h * .56); c.quadraticCurveTo(-w * .28, b - h * .42, -w * .42, b - h * .56); c.closePath(); c.fill();
+    for (let j = 0; j < 3 - (i > 1); j++) ell((j - (i > 1 ? .5 : 1)) * w * .55 + r() * 5, b - 7 - r() * 5, 3.4, 3.4, BULB[(i + j) % 3]);
+  });
+  const st = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 4 : 9.5; st.push([Math.cos(a) * q, -113 + Math.sin(a) * q]); }
+  c.globalAlpha = .25; ell(0, -113, 17, 17, '#ffd84d'); c.globalAlpha = 1; poly(st, '#ffd84d'); c.restore();
+}
+function drift(x, y, w, r) { // a soft cap of snow with a scalloped lower edge
+  c.fillStyle = SHADE; c.beginPath(); c.roundRect(x, y - 2, w, 8, 4); c.fill(); c.fillStyle = SNOW; c.beginPath(); c.roundRect(x, y - 3, w, 7, 3.5); c.fill();
+  for (let i = x + 5; i < x + w - 5; i += 8 + r() * 8) { c.beginPath(); c.arc(i, y + 2.5, 3 + r() * 3, 0, Math.PI); c.fill(); }
+}
+function present(x, y, w, h, col, band) { c.fillStyle = col; c.fillRect(x, y - h, w, h); c.fillStyle = band; c.fillRect(x + w / 2 - 2, y - h, 4, h); ell(x + w / 2 - 4.5, y - h - 2.5, 4.5, 2.8, band, .4); ell(x + w / 2 + 4.5, y - h - 2.5, 4.5, 2.8, band, -.4); }
+function winter(A, r) {
+  drift(-6, GROUND, W + 12, r); c.globalAlpha = .55; for (let i = 0; i < 30; i++) ell(r() * W, GROUND + 13 + r() * 14, 3 + r() * 6, 1.4, SNOW); c.globalAlpha = 1;
+  present(96, GROUND - 2, 20, 16, '#7a2f3f', '#e9c46a'); present(119, GROUND - 2, 15, 12, '#2d7a5c', SNOW); present(W - 122, GROUND - 2, 22, 14, '#2d7a5c', '#e9c46a'); present(W - 145, GROUND - 2, 15, 18, '#7a2f3f', SNOW);
+  for (const s of A.plats) if (!s.ground) {
+    drift(s.x - 5, s.y, s.w + 10, r);
+    for (let x = s.x + 9; x < s.x + s.w - 6; x += 26 + r() * 34) { const h = 6 + r() * 8; poly([[x - 2.5, s.y + 12], [x + 2.5, s.y + 12], [x, s.y + 12 + h]], 'rgba(214,238,242,.8)'); }
+  }
+}
+function lights(A, beat) { // a sagging string of bulbs under each branch, taking turns to glow
+  const w = A.plats.filter(s => !s.ground).map(s => { const n = Math.max(2, Math.round(s.w / 42)), g = s.w / n, b = []; for (let i = 0; i < n; i++) for (const f of [.2, .5, .8]) b.push([s.x + (i + f) * g, s.y + 13 + 4 * f * (1 - f) * 9]); return { s, n, g, b }; });
+  c.strokeStyle = 'rgba(8,24,22,.8)'; c.lineWidth = 1.2; c.beginPath(); for (const { s, n, g } of w) for (let i = 0; i < n; i++) { c.moveTo(s.x + i * g, s.y + 12); c.quadraticCurveTo(s.x + (i + .5) * g, s.y + 30, s.x + (i + 1) * g, s.y + 12); } c.stroke();
+  for (const { b } of w) b.forEach(([x, y], i) => { const col = BULB[i % 4], on = (i + beat) % 3 > 0; if (on) { c.globalAlpha = .24; ell(x, y + 2, 5.6, 5.6, col); } c.globalAlpha = on ? 1 : .5; ell(x, y + 2, 2, 2.7, col); }); c.globalAlpha = 1;
+}
+const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+function snowfall(t) { if (still) t = 0; c.fillStyle = '#fff'; for (const big of [0, 1]) { c.globalAlpha = big ? .6 : .38; c.beginPath(); for (let i = 0; i < 34; i++) { const v = big ? 30 : 18, z = big ? 1.9 : 1.2, y = (i * 61.7 + t * (v + i % 5 * 3)) % (H + 10) - 5, x = wrap(i * 97.3 + big * 40 + Math.sin(t * .7 + i) * 14 + t * 5); c.moveTo(x + z, y); c.arc(x, y, z, 0, TAU); } c.fill(); } c.globalAlpha = 1; }
 
 // ---------- things ----------
 function dewdrop(x, y, s = 1) { c.globalAlpha = .22; ell(x, y, 9 * s, 9 * s, '#c9fff0'); c.globalAlpha = 1; c.fillStyle = '#7fe8d8'; c.beginPath(); c.moveTo(x, y - 8 * s); c.bezierCurveTo(x + 2 * s, y - 3 * s, x + 5.5 * s, y - 1 * s, x + 5.5 * s, y + 2 * s); c.arc(x, y + 2 * s, 5.5 * s, 0, Math.PI); c.bezierCurveTo(x - 5.5 * s, y - 1 * s, x - 2 * s, y - 3 * s, x, y - 8 * s); c.fill(); ell(x - 1.8 * s, y + 1 * s, 1.5 * s, 2 * s, '#fff'); }
-function jar(x, y, t, n) {
-  const T = TEAM[t], w = 34, h = 44, f = n / JAR_GOAL;
+function jar(x, y, t, n, goal) {
+  const T = TEAM[t], w = 34, h = 44, f = goal ? n / goal : 0;
   c.globalAlpha = .18; ell(x, y - 24, 34, 34, T.c); c.globalAlpha = 1;
   c.fillStyle = 'rgba(230,255,250,.2)'; c.beginPath(); c.roundRect(x - w / 2, y - h, w, h, 9); c.fill();
   c.save(); c.beginPath(); c.roundRect(x - w / 2 + 2, y - h + 2, w - 4, h - 4, 8); c.clip(); c.fillStyle = '#7fe8d8'; c.fillRect(x - w / 2, y - h * f, w, h); c.fillStyle = '#c9fff0'; if (n) c.fillRect(x - w / 2, y - h * f, w, 2.5); c.restore();
@@ -117,9 +156,10 @@ function hud(m) {
     c.fillStyle = 'rgba(9,30,28,.72)'; c.beginPath(); c.roundRect(t ? W - 296 : 6, 5, 290, 30, 10); c.fill();
     label(T.name, X(17), 21, 19, T.c, al);
     for (let i = 0; i < QUEEN_LIVES; i++) { const x = X(96 + i * 23), on = i < m.lives[t]; c.globalAlpha = on ? 1 : .25; poly([[x - 9, 28], [x - 10, 14], [x - 4.5, 19.5], [x, 11], [x + 4.5, 19.5], [x + 10, 14], [x + 9, 28]], on ? '#ffd84d' : CREAM); c.globalAlpha = 1; }
-    dewdrop(X(178), 20, 1.05); label(`${m.jar[t]}/${JAR_GOAL}`, X(191), 21, 19, '#fff', al);
+    if (m.goal) { dewdrop(X(178), 20, 1.05); label(`${m.jar[t]}/${m.goal}`, X(191), 21, 19, '#fff', al); }
     for (let i = 0; i < ROUNDS_TO_WIN; i++) { const x = X(258 + i * 20); c.strokeStyle = T.c; c.lineWidth = 2.5; c.beginPath(); c.arc(x, 20, 6.5, 0, TAU); c.stroke(); if (i < m.wins[t]) ell(x, 20, 6.5, 6.5, T.c); }
   }
+  if (m.size === 1) return;
   // the beetle's progress between the two lanterns
   const a = A.goal[0], f = (m.beetle.x - a) / (A.goal[1] - a), bx = 330 + f * 180; c.fillStyle = 'rgba(9,30,28,.72)'; c.beginPath(); c.roundRect(314, 5, 212, 30, 10); c.fill();
   c.lineWidth = 4; c.lineCap = 'round'; c.strokeStyle = TEAM[0].c; c.beginPath(); c.moveTo(330, 20); c.lineTo(420, 20); c.stroke(); c.strokeStyle = TEAM[1].c; c.beginPath(); c.moveTo(420, 20); c.lineTo(510, 20); c.stroke();
@@ -130,12 +170,12 @@ function hud(m) {
 // view: {k: px per world unit, ox, oy: world origin on the canvas}
 export function draw(ctx, m, o) {
   c = ctx; const { k, t, dt, me = -1, names = [], hudOn = true, ox = 0, oy = 0 } = o, A = ARENAS[m.arena];
-  c.save(); c.translate(ox, oy); c.drawImage(scenery(m.arena, k), 0, 0); c.scale(k, k);
+  c.save(); c.translate(ox, oy); const pics = scenery(m.arena, k); c.drawImage(pics[Math.floor(t * 1.4) % pics.length], 0, 0); c.scale(k, k);
   c.beginPath(); c.rect(0, 0, W, H); c.clip();
-  A.jar.forEach((j, i) => jar(j[0], j[1], i, m.jar[i]));
-  A.pods.forEach((g, i) => pod(g, m.pods[i], t));
-  A.dew.forEach((d, i) => { if (!m.dew[i]) dewdrop(d[0], d[1] - 9 + Math.sin(t * 3 + i) * 1.5, .9); });
-  beetle(m.beetle, t, m.beetle.rider >= 0);
+  if (m.size > 1) A.jar.forEach((j, i) => jar(j[0], j[1], i, m.jar[i], m.goal));
+  if (m.size > 1) A.pods.forEach((g, i) => pod(g, m.pods[i], t));
+  if (m.size > 1) A.dew.forEach((d, i) => { if (!m.dew[i]) dewdrop(d[0], d[1] - 9 + Math.sin(t * 3 + i) * 1.5, .9); });
+  if (m.size > 1) beetle(m.beetle, t, m.beetle.rider >= 0);
   const list = [...m.p].sort((a, b) => (a.s === me) - (b.s === me));
   for (const p of list) {
     if (p.dead > 0) continue; const T = TEAM[p.team];
@@ -149,5 +189,5 @@ export function draw(ctx, m, o) {
       c.scale(p.face < 0 ? -1.2 : 1.2, 1.2); if (p.role === 'g') grub(p, T, t); else moth(p, T, t, p.role === 'q'); c.restore();
     }
   }
-  sparks(dt); c.restore(); if (hudOn) { c.save(); c.translate(ox, oy - HUD * k); c.scale(k, k); hud(m); c.restore(); }
+  if (xmas) snowfall(t); sparks(dt); c.restore(); if (hudOn) { c.save(); c.translate(ox, oy - HUD * k); c.scale(k, k); hud(m); c.restore(); }
 }

@@ -1,5 +1,5 @@
 // Computer players. They press the same four buttons a person does.
-import { ARENAS, W, GROUND, HZ, LEFT, RIGHT, DOWN, JUMP, JAR_GOAL, dxTo, wrap } from './sim.js';
+import { ARENAS, W, GROUND, HZ, LEFT, RIGHT, DOWN, JUMP, dxTo, wrap } from './sim.js';
 
 // ---------- a walking map for grubs: which platform leads to which ----------
 const navs = new Map();
@@ -51,7 +51,7 @@ function plan(m, p, b) {
     if (!b.job || m.clock > b.until) {
       const armed = mates.filter(q => q.role === 'k').length, r = Math.random();
       b.job = r < (armed ? .05 : .25) ? 'knight' : r < .58 ? 'jar' : 'ride';
-      if (m.jar[p.team] >= JAR_GOAL - 4) b.job = 'jar';
+      if (m.jar[p.team] >= m.goal - Math.ceil(m.goal / 4)) b.job = 'jar';
       b.swiftFirst = Math.random() < .22; b.until = m.clock + (14 + Math.random() * 12) * HZ;
     }
     const foeRider = bt.rider >= 0 && m.p[bt.rider].team !== p.team, mateRider = bt.rider >= 0 && !foeRider;
@@ -71,7 +71,7 @@ function plan(m, p, b) {
   // winged: queens and knights
   const armed = foes.filter(q => q.role !== 'g');
   const danger = armed.find(q => !q.inv && far(p, q.x, q.y) < (p.role === 'q' ? 120 : 80) && q.y < p.y + (p.role === 'q' ? 12 : -6));
-  if (danger && Math.random() < b.lv.dodge * (p.role === 'q' ? 1 : .6)) return go(wrap(p.x - Math.sign(dxTo(p.x, danger.x) || 1) * 110), Math.max(52, Math.min(p.y, danger.y) - 60));
+  if (danger && Math.random() < b.lv.dodge * (m.size === 1 ? .5 : p.role === 'q' ? 1 : .6)) return go(wrap(p.x - Math.sign(dxTo(p.x, danger.x) || 1) * 110), Math.max(52, Math.min(p.y, danger.y) - 60));
   if (p.role === 'q') {
     const free = A.pods.map((g, i) => [g, i]).filter(([g, i]) => m.pods[i] !== p.team).sort((x, y) => far(p, x[0].x, x[0].y) - far(p, y[0].x, y[0].y))[0];
     if (free && far(p, free[0].x, free[0].y) < 330 && Math.random() < .5) return go(free[0].x, free[0].y - 6);
@@ -81,11 +81,11 @@ function plan(m, p, b) {
   const score = q => {
     let c = far(p, q.x, q.y) + (q.ride ? -210 : 0) + (q.dew ? -50 : 0) + (q.inv ? 200 : 0);
     if (q.role === 'q') c += hunter ? -20 : 230;
-    if (p.role === 'q') { c += Math.max(0, Math.abs(dxTo(home[0], q.x)) - 190) * 1.5; if (q.role !== 'g') c += q.y > p.y + 14 ? 40 : 260; }
+    if (p.role === 'q' && m.size > 1) { c += Math.max(0, Math.abs(dxTo(home[0], q.x)) - 190) * 1.5; if (q.role !== 'g') c += q.y > p.y + 14 ? 40 : 260; }
     return c;
   };
   const t = foes.sort((x, y) => score(x) - score(y))[0];
-  if (p.role === 'q' && (!t || score(t) > 330)) return go(home[0] + Math.sin(m.clock / 90) * 60, home[1] - 34);
+  if (p.role === 'q' && (!t || m.size > 1 && score(t) > 330)) return go(home[0] + Math.sin(m.clock / 90) * 60, home[1] - 34);
   if (t) { b.tag = t.s; go(t.x, t.y); }
 }
 

@@ -1,5 +1,5 @@
 // Phones talk straight to each other (WebRTC). The free PeerJS broker only introduces them.
-const PREFIX = 'mothcourt-1-', ABC = 'BCDFGHJKLMNPQRSTVWXZ';
+const PREFIX = 'mothcourt-2-', ABC = 'BCDFGHJKLMNPQRSTVWXZ';
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 let loading;
 function lib() { return loading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = () => ok(window.Peer); s.onerror = () => { loading = null; no(new Error('offline')); }; document.head.append(s); }); }
