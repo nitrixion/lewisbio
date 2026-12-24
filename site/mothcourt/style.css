@@ -52,4 +52,18 @@ body.keys #ring,body.keys #btn{display:none}
 dialog{border:0;border-radius:20px;background:var(--cream);color:var(--ink);width:min(460px,calc(100% - 28px));max-height:calc(100% - 28px);padding:22px;overflow-y:auto}dialog::backdrop{background:#0c2624cc}
 dialog[open]{display:grid;gap:13px}dialog ul,dialog ol{margin:0;padding-left:22px;display:grid;gap:8px}dialog .big{background:var(--ink);color:var(--cream)}#howart{width:100%;border-radius:12px;background:#1f5a52}
 .glyph{display:inline-block;vertical-align:-5px;width:22px;height:22px}
+/* ready up */
+#lobbymsg.loud{font:400 26px/1.1 Lilita,sans-serif;color:var(--gold);opacity:1;text-align:center}
+.seat.rdy{border-color:var(--gold)}.seat.rdy span::after{content:" \2713";color:var(--gold)}.seat.me.rdy span::after{color:#7a5a00}#ready.alt{min-height:58px}
+/* hosting on a TV: sized to be read from the sofa */
+#tvjoin{display:none;position:absolute;left:0;right:0;text-align:center;font-weight:650;line-height:1;pointer-events:none}#tvjoin strong{font:400 1.25em/1 Lilita,sans-serif;color:var(--gold);letter-spacing:.08em}
+.tv #tvjoin{display:block}.tv .zone{display:none}.tv.idle,.tv.idle *{cursor:none}.tv.idle #quit,.tv.idle #fullgame{opacity:0}
+.tv .card{font-size:clamp(18px,3vh,34px);width:min(60vw,900px)}.tv .card h2{font-size:clamp(32px,7vh,84px)}
+.tv #attract{display:none}
+.tv #lobby{margin:0;width:100%;max-width:none;min-height:100vh;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto auto;align-content:center;gap:2vh 5vw;padding:3vh 5vw;font-size:clamp(15px,2.5vh,30px)}
+.tv #lobby>*{grid-column:1}.tv #invite{flex-direction:column;align-items:flex-start;gap:1.6vh}.tv #qr{width:42vh;height:42vh;padding:2vh}.tv #invitenote{font-size:1em;max-width:26em}.tv .codeline{font-size:1.3em}.tv .codeline strong{font-size:2.3em}
+.tv #lobby #seats{grid-column:2;grid-row:1/span 4;align-content:center;gap:1.4vh 1.2vw}.tv #seats h3{font-size:1.7em}.tv .seat{min-height:8.4vh;padding:0 1.2vw;font-size:1.25em;pointer-events:none}.tv .seat small{font-size:.75em}
+.tv #tvstatus{grid-column:1/-1!important;text-align:center;font:400 clamp(30px,7.5vh,96px)/1.1 Lilita,sans-serif;color:var(--gold)}
+.tv .seg button{font-size:.85em}.tv #size button{flex:0 1 4.2em}.tv #lobby .links{grid-column:1/-1;justify-content:center}
+@media(pointer:coarse) and (max-width:767px),(pointer:coarse) and (max-height:500px){#tvhost{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
