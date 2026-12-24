@@ -85,3 +85,16 @@ The HTTPS certificate is issued automatically after GitHub sees the DNS records.
 
 **Optional, recommended:** verify the domain under GitHub **Settings (your account) → Pages → Add a domain**.
 This adds a TXT record at GoDaddy and stops anyone else from claiming `lewisb.io` on GitHub Pages.
+
+## Moth Court
+
+`site/mothcourt/` is a phone game, live at **https://lewisb.io/mothcourt/**. It's plain JavaScript with no build step.
+
+```
+js/sim.js     rules, arenas and tuning numbers
+js/bots.js    computer players
+js/draw.js    all the artwork
+js/net.js     online play: phones connect directly, the free PeerJS broker introduces them
+js/main.js    menus, touch controls, hosting and joining
+sw.js         offline copy (add any new file to its list)
+```
