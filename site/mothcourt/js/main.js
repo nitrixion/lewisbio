@@ -22,7 +22,7 @@ if (location.hostname === 'localhost') window.mothDebug = () => ({ m, pred, err,
 function show(id) { document.body.dataset.at = id || 'game'; for (const s of ['home', 'joining', 'lobby']) $(s).hidden = s !== id; $('attract').hidden = !id; document.body.classList.toggle('playing', !id); $('game').hidden = !!id; playing = !id; if (id) scrollTo(0, 0); layout(); }
 function leave(msg) {
   room?.close(); link?.close(); room = link = null; code = ''; running = false; m = null; seats = Array(8).fill(null); $('sheet').hidden = true;
-  if (location.hash) history.replaceState(null, '', location.pathname); wake(false); try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+  if (location.hash) history.replaceState(null, '', location.pathname); wake(false); try { screen.orientation?.unlock?.(); } catch {}
   if (msg) { $('joinmsg').textContent = msg; show('joining'); } else show('home');
 }
 const nick = () => cleanName($('nick').value);
@@ -41,7 +41,7 @@ $('host').onclick = async () => {
 $('join').onclick = () => { unlock(); $('joinmsg').textContent = ''; show('joining'); $('code').focus(); };
 $('code').addEventListener('input', () => { $('code').value = cleanCode($('code').value); });
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('dojoin').click(); });
-$('dojoin').onclick = () => { unlock(); connect(cleanCode($('code').value)); };
+$('dojoin').onclick = () => { unlock(); goBig(); connect(cleanCode($('code').value)); };
 document.querySelectorAll('.back').forEach(b => { b.onclick = () => leave(); });
 document.querySelectorAll('.shut').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 $('how').onclick = () => { $('howto').showModal(); paintHow(); };
@@ -182,10 +182,20 @@ function layout() {
   const cs = getComputedStyle(probe), v = s => parseFloat(cs['padding' + s]) || 0, L = turned ? v('Top') : v('Left'), R = turned ? v('Bottom') : v('Right'), B = turned ? v('Left') : v('Bottom'), T = turned ? v('Right') : v('Top');
   const touch = matchMedia('(pointer:coarse)').matches, gl = Math.max(L + 8, touch ? 96 : 8), gr = Math.max(R + 8, touch ? 96 : 8), k = Math.min((gw - gl - gr) / W, (gh - T - 4) / (H + HUD));
   view = { k: k * dpr, ox: Math.round((gl + (gw - gl - gr - W * k) / 2) * dpr), oy: Math.round((T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1)) * dpr) };
-  view.pl = Math.max(50, L + 48); stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'); bt.style.right = Math.max(50, R + 48) + 'px'; bt.style.top = gh - 78 + 'px'; const q = $('quit'); q.style.right = Math.max(10, R + 6) + 'px'; q.style.top = T + 8 + 'px';
+  view.pl = Math.max(50, L + 48); stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'); bt.style.right = Math.max(50, R + 48) + 'px'; bt.style.top = gh - 78 + 'px'; const q = $('quit'); q.style.right = Math.max(10, R + 6) + 'px'; q.style.top = T + 8 + 'px'; const f = $('fullgame'); f.style.right = q.style.right; f.style.top = T + 60 + 'px';
 }
 addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
-function goBig() { if (!matchMedia('(pointer:coarse)').matches || standalone() || PREVIEW) return; try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {} }
+const root = document.documentElement, fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFull = () => !!(root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false;
+async function goFull() { try { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen()); if (playing) await screen.orientation?.lock?.('landscape'); } catch {} }
+// Android goes full screen by itself when a game starts, unless the player has turned that off
+function goBig() { if (!matchMedia('(pointer:coarse)').matches || ios || standalone() || PREVIEW || !canFull() || fullNow() || store.get('full') === '0') return; goFull(); }
+function toggleFull() {
+  if (!canFull()) { $('insttitle').textContent = 'Play full screen'; $('instwhy').hidden = false; return installSteps(); } // iPhone
+  if (fullNow()) { store.set('full', '0'); try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {} } else { store.set('full', '1'); goFull(); }
+}
+function fullButtons() { const on = fullNow(), show = canFull() ? on || !standalone() : ios && !standalone() && !PREVIEW; document.body.classList.toggle('isfull', on); for (const b of document.querySelectorAll('.full')) b.hidden = !show; if (!canFull()) $('fullgame').hidden = true; $('fullhome').textContent = on ? 'Exit full screen' : 'Full screen'; $('fullgame').setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); }
+$('fullhome').onclick = $('fullgame').onclick = toggleFull;
+for (const k of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(k, () => { fullButtons(); layout(); setTimeout(layout, 300); });
 let lock = null; async function wake(on) { try { if (on) { if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen'); } else { await lock?.release(); lock = null; } } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (playing || room) wake(true); room?.awake(); then = performance.now(); acc = 0; } });
 
@@ -243,20 +253,25 @@ requestAnimationFrame(frame);
 function paintHow() { const x = $('howart').getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 680, 150); const w = S.newMatch(0); w.phase = 'play'; w.dew = w.dew.map(() => 1); w.jar = [9, 0]; const cut = (sx0, sy0, dx) => { const cv = document.createElement('canvas'); cv.width = 210; cv.height = 150; const c2 = cv.getContext('2d'); draw(c2, w, { k: 2.1, t: 1, dt: 0, ox: -sx0 * 2.1, oy: -sy0 * 2.1, hudOn: false }); x.drawImage(cv, dx, 0); }; Object.assign(w.p[4], { x: 505, y: 130, air: 1, inv: 0, face: -1 }); w.p.forEach((p, i) => { p.inv = 0; if (i !== 4) p.dead = 1; }); Object.assign(w.p[1], { dead: 0, ride: 1, x: 420, y: S.GROUND - 26 }); cut(455, 85, 0); cut(130, 155, 235); cut(370, 355, 470); }
 
 // ---------- installing ----------
-const standalone = () => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches && !document.fullscreenElement || navigator.standalone === true;
+const standalone = () => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches && !fullNow() || navigator.standalone === true;
 let ask = null; const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly/.test(ua);
 if (PREVIEW) { document.querySelectorAll('.online').forEach(e => { e.hidden = true; }); $('preview').hidden = false; }
 else {
   $('install').hidden = standalone();
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('install').hidden = false; }); addEventListener('appinstalled', () => { $('install').hidden = true; });
-  $('install').onclick = async () => {
+  $('install').onclick = async () => { $('insttitle').textContent = 'Install Moth Court'; $('instwhy').hidden = true;
     if (ask) { ask.prompt(); const r = await ask.userChoice.catch(() => null); ask = null; if (r?.outcome === 'accepted') $('install').hidden = true; return; }
-    const SHARE = '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
-    const steps = inApp ? ['You are inside another app. Open its menu and choose to open this page in ' + (ios ? 'Safari' : 'Chrome') + '.', 'Then tap Install the app again.'] : ios ? [`Tap Share ${SHARE}. On newer iPhones it may be inside the ••• menu.`, 'Scroll down and tap <strong>Add to Home Screen</strong>.', 'Tap <strong>Add</strong>. Moth Court is now on your home screen.'] : ['Open this page in Chrome and tap the ⋮ menu.', 'Tap <strong>Add to Home screen</strong>, then <strong>Install</strong>.'];
-    $('steps').innerHTML = steps.map(s => `<li>${s}</li>`).join(''); $('installer').showModal();
+    installSteps();
   };
+}
+function installSteps() {
+    const SHARE = '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
+    const steps = inApp ? ['You are inside another app. Open its menu and choose to open this page in ' + (ios ? 'Safari' : 'Chrome') + '.', 'Then tap Install again.'] : ios ? [`Tap Share ${SHARE}. On newer iPhones it may be inside the ••• menu.`, 'Scroll down and tap <strong>Add to Home Screen</strong>.', 'Tap <strong>Add</strong>. Moth Court is now on your home screen.'] : ['Open this page in Chrome and tap the ⋮ menu.', 'Tap <strong>Add to Home screen</strong>, then <strong>Install</strong>.'];
+    $('steps').innerHTML = steps.map(s => `<li>${s}</li>`).join(''); $('installer').showModal();
+}
+if (!PREVIEW) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const c = cleanCode(location.hash.slice(1)); if (c.length === 4) { $('code').value = c; show('joining'); $('joinmsg').textContent = 'You are invited. Tap Join.'; }
   addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length === 4 && !playing && !room && !link) { $('code').value = h; show('joining'); $('joinmsg').textContent = 'You are invited. Tap Join.'; } });
 }
-layout(); document.fonts?.load('20px Lilita').catch(() => {});
+fullButtons(); layout(); document.fonts?.load('20px Lilita').catch(() => {});

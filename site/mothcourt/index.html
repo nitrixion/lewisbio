@@ -31,7 +31,7 @@
   <label class="field" for="nick">Your name <input id="nick" maxlength="10" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
   <button id="solo" class="big">Play now</button>
   <div class="two online"><button id="host" class="alt">Host friends</button><button id="join" class="alt">Join a game</button></div>
-  <div class="links"><button id="how">How to play</button><button id="install" hidden>Install the app</button><button id="mute" aria-pressed="false">Sound on</button></div>
+  <div class="links"><button id="how">How to play</button><button id="install" hidden>Install</button><button id="fullhome" class="full" hidden>Full screen</button><button id="mute" aria-pressed="false">Sound on</button></div>
   <p id="preview" hidden>This is the single-player preview. Friends and installing switch on when the game is on its own web address.</p>
 </main>
 
@@ -61,6 +61,7 @@
   <div id="padL" class="zone"><i id="ring"><b id="knob"></b></i></div>
   <div id="padR" class="zone"><i id="btn"><span>Jump</span></i></div>
   <button id="quit" aria-label="Pause"><i></i><i></i></button>
+  <button id="fullgame" class="full" aria-label="Full screen" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="grow" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="shrink" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <p id="hint" role="status"></p>
   <div id="sheet" hidden><div class="card"><h2 id="sheettitle"></h2><p id="sheetbody"></p><div class="two"><button id="sheetA" class="big"></button><button id="sheetB" class="alt"></button></div></div></div>
 </section>
@@ -78,7 +79,7 @@
   <p>Queens and knights fight. Whoever is higher wins the hit. Queens can touch a cocoon to claim it for their side.</p>
   <button class="big shut">Got it</button>
 </dialog>
-<dialog id="installer"><h2>Install Moth Court</h2><ol id="steps"></ol><p class="note">It's free and opens full screen like any other app. Solo games work offline.</p><button class="big shut">Got it</button></dialog>
+<dialog id="installer"><h2 id="insttitle">Install Moth Court</h2><p id="instwhy" hidden>iPhones only show websites full screen when they are opened from the Home Screen. Add it once and it always opens that way.</p><ol id="steps"></ol><p class="note">It's free and opens full screen like any other app. Solo games work offline.</p><button class="big shut">Got it</button></dialog>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
