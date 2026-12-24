@@ -131,7 +131,7 @@ dialog :focus-visible{outline-color:var(--red)}
 <dialog id="dStats"><h2>Your games</h2><div id="tbl"></div>
  <label><input type="checkbox" id="four">Four-colour suits</label>
  <label><input type="checkbox" id="xmas">Christmas look</label>
- <p style="margin-top:8px">Build runs down from king to ace. Any card goes on one a rank higher, but only same-suit runs move together. A full run in one suit leaves the table; clear eight to win. Tap the stock to deal a row, once every column has a card.</p>
+ <p style="margin-top:8px">Build runs down from king to ace. Any card goes on one a rank higher, but only same-suit runs move together. A full run in one suit leaves the table; clear eight to win. Tap the stock to deal a row. Every column needs a card first, unless fewer than ten cards are left on the table.</p>
  <button class="lnk" data-x>Close</button></dialog>
 
 <script>
@@ -164,9 +164,11 @@ function begin(){fill=false;offer(null);G.hist.push(snap());if(G.hist.length>400
 function flip(c){if(c.length)G.up[c.at(-1)]=1}
 function collect(){let n=0;for(const c of G.cols){if(c.length>12&&c.length-runStart(c)===13){G.done.push(c.splice(-13));flip(c);n++}}return n}
 function move(a,i,b){const f=tip?.fill&&!G.cols[b].length;begin();fill=f;G.cols[b].push(...G.cols[a].splice(i));flip(G.cols[a]);after()}
+// Empty columns must be filled before a deal, unless there aren't enough cards on the table to do it.
+const mustFill=()=>G.cols.some(c=>!c.length)&&G.cols.reduce((n,c)=>n+c.length,0)>=10;
 function deal(){
  if(!G.stock.length)return say('The stock is empty');
- if(G.cols.some(c=>!c.length))return say('Fill the empty column before dealing');
+ if(mustFill())return say('Fill the empty column before dealing');
  begin();for(let k=0;k<10;k++){const id=G.stock.pop();G.up[id]=1;G.cols[k].push(id)}
  after(28)}
 function after(stagger=0){
@@ -216,7 +218,7 @@ function best(width=60,depth=9){const s=now(),v0=worth(s),key=n=>n.c.map(c=>c.jo
   beam=next.sort((x,y)=>y.v-x.v).slice(0,width)}
  return top&&top.first}
 // What to suggest: a good move, else deal (filling empty columns first), else nothing.
-function advise(){const empty=G.cols.some(c=>!c.length),d=G.stock.length>0;
+function advise(){const empty=mustFill(),d=G.stock.length>0;
  if(!(fill&&d)){const m=best();if(m)return m}
  if(!d)return null;if(!empty)return{deal:true};
  let r=null,rv=-1e9;const n=now();for(const[a,i,b]of options(n)){if(n.c[b].length)continue;const v=worth(play(n,a,i,b));if(v>rv){rv=v;r={a,i,b,fill:true}}}
