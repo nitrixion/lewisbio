@@ -166,6 +166,18 @@ function hud(m) {
   ell(bx, 20, 11, 9, '#7c5a12'); ell(bx, 19, 9, 7, '#f6c62f'); ell(bx - 2, 17, 4, 2.6, '#fff0a3');
 }
 
+// On long phones the score stands in the strips beside the arena instead of above it
+function hudSide(m, v) {
+  for (const t of [0, 1]) {
+    const T = TEAM[t]; c.save(); c.translate(t ? v.r : v.l, v.y); c.scale(v.s, v.s);
+    label(T.name, 0, 0, 17, T.c);
+    for (let i = 0; i < QUEEN_LIVES; i++) { const x = (i - 1) * 19, on = i < m.lives[t]; c.globalAlpha = on ? 1 : .25; poly([[x - 7.5, 29], [x - 8.5, 17], [x - 3.8, 21.5], [x, 14.5], [x + 3.8, 21.5], [x + 8.5, 17], [x + 7.5, 29]], on ? '#ffd84d' : CREAM); c.globalAlpha = 1; }
+    let y = 45; if (m.goal) { dewdrop(-20, y - 1, .85); label(`${m.jar[t]}/${m.goal}`, -11, y, 16, '#fff', 'left'); y += 20; }
+    for (let i = 0; i < ROUNDS_TO_WIN; i++) { const x = (i - .5) * 18; c.strokeStyle = T.c; c.lineWidth = 2.2; c.beginPath(); c.arc(x, y, 5.2, 0, TAU); c.stroke(); if (i < m.wins[t]) ell(x, y, 5.2, 5.2, T.c); }
+    c.restore();
+  }
+}
+
 // ---------- the whole picture ----------
 // view: {k: px per world unit, ox, oy: world origin on the canvas}
 export function draw(ctx, m, o) {
@@ -189,5 +201,5 @@ export function draw(ctx, m, o) {
       c.scale(p.face < 0 ? -1.2 : 1.2, 1.2); if (p.role === 'g') grub(p, T, t); else moth(p, T, t, p.role === 'q'); c.restore();
     }
   }
-  if (xmas) snowfall(t); sparks(dt); c.restore(); if (hudOn) { c.save(); c.translate(ox, oy - HUD * k); c.scale(k, k); hud(m); c.restore(); }
+  if (xmas) snowfall(t); sparks(dt); c.restore(); if (o.side) hudSide(m, o.side); else if (hudOn) { c.save(); c.translate(ox, oy - HUD * k); c.scale(k, k); hud(m); c.restore(); }
 }

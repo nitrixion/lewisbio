@@ -1,5 +1,5 @@
 // Fresh copy when online, saved copy when not.
-const CACHE = 'moth-court-v3', FILES = ['./', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/sim.js', 'js/bots.js', 'js/draw.js', 'js/sound.js', 'js/net.js', 'vendor/peerjs.min.js', 'vendor/qrcode.mjs', 'fonts/lilita.woff2', 'fonts/figtree.woff2', 'icons/icon-192.png'];
+const CACHE = 'moth-court-v4', FILES = ['./', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/sim.js', 'js/bots.js', 'js/draw.js', 'js/sound.js', 'js/net.js', 'vendor/peerjs.min.js', 'vendor/qrcode.mjs', 'fonts/lilita.woff2', 'fonts/figtree.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('moth-court-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

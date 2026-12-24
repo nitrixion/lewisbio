@@ -39,10 +39,10 @@ button:active{transform:translateY(2px)}button:disabled{opacity:.5}
 body.playing{overflow:hidden;position:fixed;inset:0}
 #game{position:fixed;left:0;top:0;z-index:5;background:var(--ink);overflow:hidden;touch-action:none;transform-origin:0 0}
 #stage{position:absolute;inset:0;width:100%;height:100%}
-.zone{position:absolute;top:0;bottom:0;touch-action:none}#padR #btn{left:auto;margin:-42px -42px 0 0}#padL{left:0;width:46%}#padR{right:0;width:54%}
+.zone{position:absolute;top:0;bottom:0;touch-action:none}#padR #btn{left:auto;margin:-39px -39px 0 0}#padL{left:0;width:46%}#padR{right:0;width:54%}
 #ring,#btn{position:absolute;pointer-events:none;border-radius:50%;opacity:.9}
-#ring{width:84px;height:84px;margin:-42px;border:3px solid #fbf1cf66;background:#0c262466}#knob{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:var(--cream)}
-#btn{width:84px;height:84px;margin:-42px;background:var(--gold);color:var(--ink);display:grid;place-items:center;font:400 19px/1 Lilita,sans-serif}#btn.on{background:#fff;transform:scale(.93)}
+#ring{width:78px;height:78px;margin:-39px;border:3px solid #fbf1cf66;background:#0c262466}#knob{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:var(--cream)}
+#btn{width:78px;height:78px;margin:-39px;background:var(--gold);color:var(--ink);display:grid;place-items:center;font:400 18px/1 Lilita,sans-serif}#btn.on{background:#fff;transform:scale(.93)}
 body.keys #ring,body.keys #btn{display:none}
 #fullgame{position:absolute;z-index:2;background:#0c2624b0;width:44px;min-height:44px;padding:0;display:grid;place-items:center}.shrink,body.isfull .grow{display:none}body.isfull .shrink{display:inline}
 #quit{position:absolute;z-index:2;background:#0c2624b0;width:44px;min-height:44px;padding:0;display:flex;justify-content:center;align-items:center;gap:5px}#quit i{width:5px;height:17px;border-radius:2px;background:var(--cream)}

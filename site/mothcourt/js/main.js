@@ -192,16 +192,20 @@ for (const k of ['touchmove', 'gesturestart', 'contextmenu', 'dblclick']) docume
 // ---------- layout: always landscape, even if the phone's rotation is locked ----------
 let gw = 0, gh = 0, view = { k: 1, ox: 0, oy: 0 }, dpr = 1; const stage = $('stage'), sx = stage.getContext('2d', { alpha: false }), att = $('attract'), ax = att.getContext('2d', { alpha: false });
 const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(probe);
-function restPads() { ring.style.left = view.pl + 'px'; ring.style.top = gh - 78 + 'px'; }
+function restPads() { ring.style.left = view.pl + 'px'; ring.style.top = gh - 70 + 'px'; }
 function layout() {
   dpr = Math.min(2.5, devicePixelRatio || 1);
   if (!playing) { const r = att.getBoundingClientRect(); if (r.width) { att.width = r.width * dpr; att.height = r.height * dpr; } return; }
   turned = innerHeight > innerWidth && matchMedia('(pointer:coarse)').matches; gw = turned ? innerHeight : innerWidth; gh = turned ? innerWidth : innerHeight;
   const g = $('game'); g.style.width = gw + 'px'; g.style.height = gh + 'px'; g.style.transform = turned ? `translateX(${innerWidth}px) rotate(90deg)` : '';
   const cs = getComputedStyle(probe), v = s => parseFloat(cs['padding' + s]) || 0, L = turned ? v('Top') : v('Left'), R = turned ? v('Bottom') : v('Right'), B = turned ? v('Left') : v('Bottom'), T = turned ? v('Right') : v('Top');
-  const touch = matchMedia('(pointer:coarse)').matches, gl = Math.max(L + 8, touch ? 96 : 8), gr = Math.max(R + 8, touch ? 96 : 8), k = Math.min((gw - gl - gr) / W, (gh - T - 4) / (H + HUD));
-  view = { k: k * dpr, ox: Math.round((gl + (gw - gl - gr - W * k) / 2) * dpr), oy: Math.round((T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1)) * dpr) };
-  view.pl = Math.max(50, L + 48); stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'); bt.style.right = Math.max(50, R + 48) + 'px'; bt.style.top = gh - 78 + 'px'; const q = $('quit'); q.style.right = Math.max(10, R + 6) + 'px'; q.style.top = T + 8 + 'px'; const f = $('fullgame'); f.style.right = q.style.right; f.style.top = T + 60 + 'px';
+  // Side strips just wide enough for thumbs and the notch. The notch only takes the middle of an edge, so controls sit in the corners.
+  const touch = matchMedia('(pointer:coarse)').matches, gl = touch ? Math.max(70, L + 4) : L + 8, gr = touch ? Math.max(70, R + 4) : R + 8, wide = (gw - gl - gr) / W;
+  const top = Math.min(wide, (gh - T - 4) / (H + HUD)), side = Math.min(wide, (gh - T) / H), beside = touch && side > top * 1.01, k = beside ? side : top; // score beside the arena when that makes it bigger
+  const x0 = gl + (gw - gl - gr - W * k) / 2, y0 = beside ? T + (gh - T - H * k) / 2 : T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1);
+  view = { k: k * dpr, ox: Math.round(x0 * dpr), oy: Math.round(y0 * dpr), side: beside ? { l: Math.max(35, x0 / 2) * dpr, r: (gw - Math.max(35, x0 / 2)) * dpr, y: (T + 62) * dpr, s: dpr } : null };
+  view.pl = 45; stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'), q = $('quit'), f = $('fullgame'); bt.style.right = '45px'; bt.style.top = gh - 70 + 'px';
+  q.style.right = f.style.right = touch ? '14px' : '10px'; q.style.top = T + 6 + 'px'; f.style.top = T + (beside ? 142 : 54) + 'px';
 }
 addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
 const root = document.documentElement, fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFull = () => !!(root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false;
