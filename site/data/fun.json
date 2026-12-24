@@ -1,0 +1,27 @@
+{
+  "intro": "Things I've made just for fun. Free to play, right in your browser.",
+  "sections": [
+    {
+      "id": "games",
+      "title": "Games",
+      "items": [
+        {
+          "title": "Spider",
+          "description": "Classic Spider solitaire with one, two or four suits. Build runs from king to ace and clear all eight to win. Hints and undo are there when you get stuck.",
+          "image": "fun/spider.webp",
+          "imageAlt": "A two-suit game of Spider solitaire in progress",
+          "url": "spider/",
+          "linkText": "Play Spider"
+        },
+        {
+          "title": "Moth Court",
+          "description": "A party game for phones, from 1v1 to 5v5, with bots to fill empty spots. Three ways to win: take the crown, fill the jar, or ride the beetle home.",
+          "image": "fun/mothcourt.webp",
+          "imageAlt": "Two teams of moths and grubs battling across forest platforms in Moth Court",
+          "url": "mothcourt/",
+          "linkText": "Play Moth Court"
+        }
+      ]
+    }
+  ]
+}

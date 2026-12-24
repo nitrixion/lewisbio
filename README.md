@@ -8,8 +8,10 @@ All content lives in [`site/data/profile.json`](site/data/profile.json), which i
 site/                    ← everything that gets published
   index.html             ← home: intro, about, education/projects, contact
   experience/index.html  ← lewisb.io/experience/: full work history + skills
-  styles.css, app.js     ← shared by both pages
+  fun/index.html         ← lewisb.io/fun/: games and other fun things (images live here too)
+  styles.css, app.js     ← shared by all three pages
   data/profile.json      ← the content
+  data/fun.json          ← the cards on the Fun page
   CNAME                  ← tells GitHub Pages the domain is lewisb.io
 scripts/linkedin_to_profile.py   ← LinkedIn export → profile.json
 .github/workflows/pages.yml      ← deploys site/ on every push to main
@@ -85,6 +87,11 @@ The HTTPS certificate is issued automatically after GitHub sees the DNS records.
 
 **Optional, recommended:** verify the domain under GitHub **Settings (your account) → Pages → Add a domain**.
 This adds a TXT record at GoDaddy and stops anyone else from claiming `lewisb.io` on GitHub Pages.
+
+## Fun page
+
+Everything on **https://lewisb.io/fun/** comes from [`site/data/fun.json`](site/data/fun.json). To add something,
+put a 1280×720 image in `site/fun/` and add an entry to a section's `items`, or add a new section.
 
 ## Moth Court
 

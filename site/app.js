@@ -257,18 +257,43 @@
     return out.filter(Boolean);
   }
 
-  function renderPageHead(p, title) {
+  // Content for /fun/ comes from data/fun.json: a list of sections, each with cards.
+  function funSections(p, fun) {
+    const out = (fun.sections || []).filter((s) => has(s.items)).map((s) =>
+      section(s.id, s.title, h("div", { class: "cards two" }, s.items.map(funCard))));
+    out.push(contactSection(p));
+    return out.filter(Boolean);
+  }
+
+  function funCard(x) {
+    const img = safeUrl(x.image);
+    return h("a", { class: "card fun-card", href: safeUrl(x.url) },
+      img && h("img", { src: img, alt: x.imageAlt || "", width: 1280, height: 720 }),
+      h("div", { class: "fun-body" },
+        h("h3", null, x.title),
+        prose(x.description),
+        h("span", { class: "arrow" }, (x.linkText || "View") + " →")));
+  }
+
+  function renderPageHead(p, title, intro = p.headline) {
     const hero = document.getElementById("hero");
     hero.removeAttribute("aria-busy");
     hero.className = "page-head";
     hero.replaceChildren(
       h("a", { class: "back", href: ROOT || "./" }, "← Back"),
       h("h1", null, title),
-      has(p.headline) && h("p", { class: "headline" }, p.headline),
+      has(intro) && h("p", { class: "headline" }, intro),
     );
   }
 
-  function render(p) {
+  // The Fun link sits just before Contact on every page.
+  function addFunLink(nav) {
+    const link = h("a", { href: ROOT + "fun/" }, "Fun");
+    const i = nav.findIndex((a) => a.getAttribute("href") === "#contact");
+    nav.splice(i < 0 ? nav.length : i, 0, link);
+  }
+
+  function render(p, fun) {
     const brand = document.getElementById("brand");
     brand.textContent = p.name;
     brand.setAttribute("href", PAGE === "home" ? "#top" : (ROOT || "./"));
@@ -282,6 +307,12 @@
       nav = [h("a", { href: ROOT + "#about" }, "About"),
         ...out.filter((s) => s.id !== "skills")
           .map((s) => h("a", { href: "#" + s.id }, s.querySelector("h2").textContent))];
+    } else if (PAGE === "fun") {
+      document.title = `Fun — ${p.name}`;
+      renderPageHead(p, "Fun", fun.intro);
+      out = funSections(p, fun);
+      nav = [h("a", { href: ROOT + "#about" }, "About"), h("a", { href: ROOT + "experience/" }, "Experience")];
+      if (out.some((s) => s.id === "contact")) nav.push(h("a", { href: "#contact" }, "Contact"));
     } else {
       document.title = p.name + (has(p.headline) ? ` — ${p.headline}` : "");
       renderHero(p);
@@ -292,14 +323,17 @@
           ? h("a", { href: "experience/" }, "Experience")
           : h("a", { href: "#" + s.id }, s.querySelector("h2").textContent));
     }
+    addFunLink(nav);
     document.getElementById("sections").replaceChildren(...out);
     document.getElementById("nav").replaceChildren(...nav);
     document.getElementById("footer").textContent = `© ${new Date().getFullYear()} ${p.name}`;
   }
 
-  fetch(ROOT + "data/profile.json", { cache: "no-cache" })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(render)
+  const getJson = (name) => fetch(ROOT + "data/" + name, { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+  Promise.all([getJson("profile.json"), PAGE === "fun" ? getJson("fun.json") : null])
+    .then(([profile, fun]) => render(profile, fun))
     .catch((err) => {
       console.error(err);
       const hero = document.getElementById("hero");
