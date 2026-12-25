@@ -2,7 +2,7 @@ import * as S from './sim.js';
 import { newBot, think } from './bots.js';
 import { draw, burst, clearBits, TEAM, HUD, setChristmas } from './draw.js';
 import { play, unlock, buzz, isMuted, setMuted } from './sound.js';
-import { openRoom, joinRoom, cleanCode } from './net.js';
+import { openRoom, joinRoom, cleanCode, netReport } from './net.js';
 import { startCamera, stopCamera, readPhoto } from './scan.js';
 
 const $ = id => document.getElementById(id), { W, H, HZ, LEFT, RIGHT, DOWN, JUMP } = S;
@@ -20,10 +20,12 @@ let m = null, bots = [], remote = [], running = false, paused = false, lastEv = 
 let tv = false, countAt = 0, countShown = 0, overAt = 0, emptyAt = 0; // tv: this computer hosts and shows the game but does not play
 let matchNo = 0, shuffled = false; // which match this is, and whether spots were just mixed up
 let tvRoom = false, readies = [], countLeft = 0;                   // the same, as told to a phone that joined
-let snaps = [], pred = null, pending = [], seq = 0, err = [0, 0], tickN = 0, hinted = '';
+let snaps = [], pred = null, pending = [], err = [0, 0], tickN = 0, hinted = '';
+let seq = Date.now(); // numbers my inputs. It only ever goes up, even across matches and reloads, so the host can't mistake new ones for old
+let ackSeen = 0, ackAt = 0, strikes = 0, hello = null, rev = 0, revSeen = 0, lobbyKey = '';
 
 // ---------- screens ----------
-if (location.hostname === 'localhost') window.mothDebug = () => ({ m, pred, err, snaps: snaps.length, seats: seats.map(p => p?.name), mySeat, running, tv, countShown, v: snaps[snaps.length - 1] });
+if (location.hostname === 'localhost') window.mothDebug = () => ({ m, pred, err, snaps: snaps.length, seats: seats.map(p => p?.name), mySeat, running, tv, countShown, remote: remote.map(r => r && [r.q.length, r.ack, r.last]), pend: pending.length, v: snaps[snaps.length - 1] });
 function show(id) { document.body.dataset.at = id || 'game'; for (const s of ['home', 'joining', 'lobby']) $(s).hidden = s !== id; $('attract').hidden = !id; document.body.classList.toggle('playing', !id); $('game').hidden = !!id; playing = !id; if (id) scrollTo(0, 0); layout(); }
 function leave(msg) {
   attempt++; busy = shuffled = false; $('dojoin').disabled = false; room?.close(); link?.close(); if (mySeat < 0) mySeat = 1; tv = tvRoom = false; countAt = countShown = overAt = emptyAt = 0; document.body.classList.remove('tv', 'idle'); room = link = null; code = ''; running = false; m = null; seats = Array(S.SEATS).fill(null); $('sheet').hidden = true;
@@ -71,7 +73,7 @@ function lobby() {
   const solo = !room && !link; $('invite').hidden = !code; $('level').hidden = $('size').hidden = !!link; $('lobbytitle').hidden = !!room; $('start').hidden = !!link || tv; $('ready').hidden = !tvRoom; $('tvstatus').hidden = !tv; $('lobbymsg').hidden = tv; $('share').hidden = tv;
   $('invitenote').textContent = tv ? `Point your phone's camera here to join. Or go to ${$('tvurl').textContent} and type the code.` : 'Friends scan this, or open your link.';
   $('lobbytitle').textContent = 'Pick your spot'; $('lobbymsg').textContent = link ? `${size} against ${size}. The host starts the game.` : solo ? '' : 'Empty spots are played by bots.';
-  show('lobby'); drawSeats();
+  $('report2').hidden = solo; show('lobby'); drawSeats();
 }
 function drawSeats() {
   const box = $('seats'); box.replaceChildren(); const el = (t, cl, tx) => { const e = document.createElement(t); if (cl) e.className = cl; e.textContent = tx; return e; };
@@ -130,26 +132,30 @@ async function drawInvite() {
 $('start').onclick = () => { unlock(); goBig(); startMatch(); };
 
 // ---------- hosting ----------
-const lobbyFor = c => ({ t: 'lobby', seats: seats.map(p => p && p.name), you: seats.findIndex(p => p && p.conn === c), on: running, code, size, tv, rd: seats.map(p => !!p?.ready), n: countShown, no: matchNo, sh: shuffled });
+const lobbyFor = c => ({ t: 'lobby', seats: seats.map(p => p && p.name), you: seats.findIndex(p => p && p.conn === c), on: running, code, size, tv, rd: seats.map(p => !!p?.ready), n: countShown, rv: ++rev, no: matchNo, sh: shuffled });
 function tellLobby() { drawSeats(); if (room) for (const p of seats) if (p?.conn) room.send(p.conn, lobbyFor(p.conn)); }
 // newcomers go to the smaller side, as grubs first
-function nextSeat() { const n = [0, 1].map(t => seats.filter((p, s) => p && S.teamOf(s) === t).length); return seats.map((p, s) => s).filter(s => !seats[s] && S.inPlay(s, size)).sort((a, b) => n[S.teamOf(a)] - n[S.teamOf(b)] || S.teamOf(b) - S.teamOf(a) || S.isQueenSeat(a) - S.isQueenSeat(b) || a - b)[0] ?? -1; }
+function nextSeat() { const n = [0, 1].map(t => seats.filter((p, s) => p && S.teamOf(s) === t).length); return seats.map((p, s) => s).filter(s => !seats[s] && S.inPlay(s, size)).sort((a, b) => heldSeat(a) - heldSeat(b) || n[S.teamOf(a)] - n[S.teamOf(b)] || S.teamOf(b) - S.teamOf(a) || S.isQueenSeat(a) - S.isQueenSeat(b) || a - b)[0] ?? -1; }
 function hostHears(c, d) {
   let s = seats.findIndex(p => p && p.conn === c);
-  if (d.t === 'hi' && s < 0) {
+  if (d.t === 'hi' && s >= 0) { remote[s] = { q: [], last: 0, ack: 0 }; room.send(c, lobbyFor(c)); } // it wants a fresh start
+  else if (d.t === 'hi' && s < 0) {
     const pid = String(d.id || '').slice(0, 20), old = seats.findIndex(p => p && p.conn && p.id === pid); // same phone coming back
-    s = old >= 0 ? old : Number.isInteger(d.want) && d.want >= 0 && d.want < S.SEATS && S.inPlay(d.want, size) && !seats[d.want] ? d.want : nextSeat();
+    const h = held.get(pid); held.delete(pid); const mine = h && h.no === matchNo && S.inPlay(h.seat, size) && !seats[h.seat] ? h.seat : -1;
+    s = old >= 0 ? old : mine >= 0 ? mine : Number.isInteger(d.want) && d.want >= 0 && d.want < S.SEATS && S.inPlay(d.want, size) && !seats[d.want] && !heldSeat(d.want) ? d.want : nextSeat();
     if (s < 0 && tv && !running && size < S.PER) { setSize(size + 1, true); s = nextSeat(); } // make room for one more
     if (s < 0) return room.send(c, { t: 'full' });
-    seats[s] = { name: cleanName(d.name), id: pid, conn: c }; remote[s] = { q: [], last: 0, ack: 0 }; tellLobby(); play('claim');
+    const was = old >= 0 ? seats[old] : null; seats[s] = { name: cleanName(d.name), id: pid, conn: c, ready: was ? was.ready : mine >= 0 && h.ready }; remote[s] = { q: [], last: 0, ack: 0 }; if (was) room.drop(was.conn); tellLobby(); if (!was) play('claim');
   } else if (d.t === 'seat' && s >= 0 && !running && Number.isInteger(d.s) && d.s >= 0 && d.s < S.SEATS && S.inPlay(d.s, size) && !seats[d.s]) { seats[d.s] = seats[s]; seats[s] = null; remote[d.s] = { q: [], last: 0, ack: 0 }; tellLobby(); }
   else if (d.t === 'in' && s >= 0 && Array.isArray(d.a)) {
     const r = remote[s] ||= { q: [], last: 0, ack: 0 }; let top = r.q.length ? r.q[r.q.length - 1][0] : r.ack;
     for (const e of d.a.slice(0, 12)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] > top) { top = e[0]; r.q.push([e[0], e[1] & 15]); }
   } else if (d.t === 'ready' && s >= 0 && tv && (!running || m?.phase === 'over')) { seats[s].ready = !!d.v; tellLobby(); readyCheck(); }
-  else if (d.t === 'bye' && s >= 0) hostLoses(c);
+  else if (d.t === 'bye' && s >= 0) hostLoses(c, true);
 }
-function hostLoses(c) { const s = seats.findIndex(p => p && p.conn === c); if (s < 0) return; seats[s] = null; remote[s] = null; tellLobby(); }
+const held = new Map(); // someone who drops keeps their spot for a minute; a bot minds it meanwhile
+const heldSeat = s => { const now = performance.now(); for (const [id, h] of held) if (now > h.until) held.delete(id); return [...held.values()].some(h => h.seat === s); };
+function hostLoses(c, bye) { const s = seats.findIndex(p => p && p.conn === c); if (s < 0) return; if (!bye) held.set(seats[s].id, { seat: s, no: matchNo, ready: !!seats[s].ready, until: performance.now() + 60000 }); seats[s] = null; remote[s] = null; tellLobby(); }
 // After a match everyone gets a new random spot: sides stay even, and last match's queens sit out the crown if anyone else can wear it.
 function shuffleSeats() {
   const any = a => a[Math.random() * a.length | 0], people = seats.map((p, s) => p && Object.assign(p, { wasQueen: S.isQueenSeat(s) })).filter(Boolean); if (!people.length) return;
@@ -161,44 +167,49 @@ function shuffleSeats() {
     const free = Array.from({ length: size - 1 }, (_, i) => i + 1); if (queen) next[t * S.PER] = queen;
     for (const p of list) if (p !== queen) next[t * S.PER + free.splice(Math.random() * free.length | 0, 1)[0]] = p;
   });
-  seats = next; if (mySeat >= 0) mySeat = seats.findIndex(p => p?.id === 'me'); remote = seats.map(() => ({ q: [], last: 0, ack: 0 })); shuffled = true;
+  held.clear(); seats = next; if (mySeat >= 0) mySeat = seats.findIndex(p => p?.id === 'me'); remote = seats.map(() => ({ q: [], last: 0, ack: 0 })); shuffled = true;
 }
 function startMatch() {
   m = S.newMatch(Math.random() * S.ARENAS.length | 0, size); bots = seats.map(() => newBot(level)); remote = seats.map(() => ({ q: [], last: 0, ack: 0 }));
   for (const p of seats) if (p) p.ready = false;
   matchNo++; shuffled = false; running = true; paused = false; enter(); tellLobby();
 }
-function enter() { lastEv = 0; clearBits(); nope = {}; touching = {}; snaps = []; pred = null; pending = []; seq = 0; err = [0, 0]; hinted = ''; acc = 0; $('sheet').hidden = true; show(null); wake(true); }
+function enter() { lastEv = 0; clearBits(); nope = {}; touching = {}; snaps = []; pred = null; pending = []; ackAt = performance.now(); strikes = 0; err = [0, 0]; hinted = ''; acc = 0; $('sheet').hidden = true; show(null); wake(true); }
 function hostTick(bits) {
   const inp = m.p.map((p, s) => {
     if (s === mySeat) return bits; if (!S.inPlay(s, size)) return 0; if (!seats[s]) return think(m, p, bots[s]);
     const r = remote[s]; if (!r) return 0; while (r.q.length > 7) r.ack = r.q.shift()[0]; if (r.q.length) [r.ack, r.last] = r.q.shift(); return r.last;
   });
-  S.step(m, inp); if (room && ++tickN % 3 === 0) room.all({ t: 's', s: S.pack(m), k: remote.map(r => r?.ack || 0), n: seats.map(p => p && p.name) }, true);
+  S.step(m, inp); if (room && ++tickN % 3 === 0) room.all({ t: 's', s: S.pack(m), k: remote.map(r => r?.ack || 0), ...(tickN % 30 === 0 && { n: seats.map(p => p && p.name) }) }, true);
 }
 
 // ---------- joining ----------
 let busy = false, attempt = 0; // connecting right now; a newer attempt, or leaving, cancels an older one
-async function connect(c, want = -1, tries = 0) {
+async function connect(c, want = -1) {
   if (c.length !== 4) { $('joinmsg').textContent = 'The code is four letters.'; return false; }
-  const my = ++attempt; $('dojoin').disabled = true; $('joinmsg').textContent = tries ? 'Reconnecting…' : 'Connecting…'; store.set('name', nick());
+  const my = ++attempt; $('dojoin').disabled = true; $('joinmsg').textContent = 'Connecting…'; $('report').hidden = true; store.set('name', nick());
+  revSeen = 0; lobbyKey = ''; hello = again => link?.send({ t: 'hi', name: nick(), id: PID, want: again ? mySeat : want });
   try {
-    busy = true; code = c; const got = await joinRoom(c, { onStage: () => { if (my === attempt) $('joinmsg').textContent = 'Trying another route…'; }, onMessage: d => { if (my === attempt) clientHears(d); }, onLost: () => { if (my !== attempt) return; const s = mySeat; link = null; if (tries > 2) return leave('Lost the host. They may have closed the game.'); show('joining'); $('sheet').hidden = true; running = false; connect(c, s, tries + 1); } });
-    if (my !== attempt) { got.close(); return false; }
-    link = got; busy = false; link.send({ t: 'hi', name: nick(), id: PID, want }); await drawInvite(); if (link) $('joinmsg').textContent = ''; $('dojoin').disabled = false; return true;
+    busy = true; code = c; const mine = () => my === attempt, got = await joinRoom(c, { onStage: () => { if (mine()) $('joinmsg').textContent = 'Trying another route…'; }, onMessage: d => { if (mine()) clientHears(d); }, onBack: () => { if (mine()) hello(true); }, onLost: () => { if (mine()) leave('Lost the host. They may have closed the game.'); } });
+    if (!mine()) { got.close(); return false; }
+    link = got; busy = false; hello(false); wake(true); await drawInvite(); if (link) $('joinmsg').textContent = ''; $('dojoin').disabled = false; return true;
   } catch (e) {
-    if (my !== attempt) return false; busy = false; code = ''; $('joinmsg').textContent = { 'peer-unavailable': 'No open room with that code. Check it with the host.', 'no-route': `Couldn't reach the host. Try the same Wi-Fi as the host, and turn off any VPN. (${e.detail})` }[e.message] || 'Could not connect. Check your internet and try again.';
-    $('dojoin').disabled = false; return false;
+    if (my !== attempt) return false; busy = false; code = ''; $('joinmsg').textContent = { 'peer-unavailable': 'No open room with that code. Check it with the host. If it is right, close and reopen the game to update it.', 'no-route': `Couldn't reach the host. Try the same Wi-Fi as the host, and turn off any VPN. (${e.detail})` }[e.message] || 'Could not connect. Check your internet and try again.';
+    $('dojoin').disabled = false; $('report').hidden = false; return false;
   }
 }
 function clientHears(d) {
+  if (d.t === 'over') { leave('The host closed the game.'); return; }
   if (d.t === 'full') { leave('That game is full.'); return; }
-  if (d.t === 'lobby') { if (!Array.isArray(d.seats)) return; size = Math.min(5, Math.max(1, d.size | 0 || 4)); tvRoom = !!d.tv; readies = Array.isArray(d.rd) ? d.rd : []; if (d.n && d.n !== countLeft) buzz(25); countLeft = d.n | 0; seats = d.seats.slice(0, S.SEATS).map(n => (n ? { name: cleanName(n) } : null)); if (d.you >= 0) mySeat = d.you; shuffled = !!d.sh; if (d.on && (!running || d.no !== matchNo)) { matchNo = d.no; running = true; m = null; enter(); } else if (!d.on) { running = false; m = null; if ($('lobby').hidden) lobby(); else drawSeats(); } return; }
+  if (d.t === 'lobby') { if (!Array.isArray(d.seats) || d.rv <= revSeen) return; revSeen = d.rv; // messages can arrive out of order: keep only the newest
+    const { rv, ...rest } = d, key = JSON.stringify(rest) + running; if (key === lobbyKey) return; lobbyKey = key; size = Math.min(5, Math.max(1, d.size | 0 || 4)); tvRoom = !!d.tv; readies = Array.isArray(d.rd) ? d.rd : []; if (d.n && d.n !== countLeft) buzz(25); countLeft = d.n | 0; seats = d.seats.slice(0, S.SEATS).map(n => (n ? { name: cleanName(n) } : null)); if (d.you >= 0) mySeat = d.you; shuffled = !!d.sh; if (d.on && (!running || d.no !== matchNo)) { matchNo = d.no; running = true; m = null; enter(); } else if (!d.on) { running = false; m = null; if ($('lobby').hidden) lobby(); else drawSeats(); } return; }
   if (d.t !== 's' || !running) return;
   let s; try { s = S.unpack(d.s); } catch { return; }
   const last = snaps[snaps.length - 1]; if (last && last.arena === s.arena && last.round === s.round && s.phase === last.phase && s.clock < last.clock) return; // arrived out of order
-  s.at = performance.now(); snaps.push(s); if (snaps.length > 12) snaps.shift(); seats = d.n.map(n => (n ? { name: cleanName(n) } : null));
-  const me = s.p[mySeat], ack = d.k[mySeat] || 0; pending = pending.filter(p => p[0] > ack);
+  s.at = performance.now(); snaps.push(s); if (snaps.length > 12) snaps.shift(); if (d.n) seats = d.n.map(n => (n ? { name: cleanName(n) } : null));
+  const me = s.p[mySeat], ack = d.k[mySeat] || 0; pending = ack ? pending.filter(p => p[0] > ack) : pending.slice(-6);
+  // the host should be confirming my inputs. If it isn't, ask for a fresh start, and if that doesn't help, dial again
+  if (ack !== ackSeen || s.phase !== 'play') { ackSeen = ack; ackAt = s.at; strikes = 0; } else if (s.at - ackAt > 1500) { ackAt = s.at; if (++strikes < 3) hello(true); else { strikes = 0; link.kick('host not hearing my inputs'); } }
   const was = pred && [pred.x + err[0], pred.y + err[1]]; pred = { ...me };
   if (s.phase === 'play') for (const p of pending) S.move(pred, p[1], S.ARENAS[s.arena]);
   if (was && !me.dead) { const ex = S.dxTo(pred.x, was[0]), ey = was[1] - pred.y; err = Math.hypot(ex, ey) < 70 ? [ex, ey] : [0, 0]; }
@@ -207,7 +218,7 @@ function clientHears(d) {
 function clientTick(bits) {
   seq++; pending.push([seq, bits]); if (pending.length > 90) pending.shift();
   const s = snaps[snaps.length - 1]; if (pred && s?.phase === 'play') { const did = S.move(pred, bits, S.ARENAS[s.arena]); if (did & 1) play(pred.role === 'g' ? 'jump' : 'flap'); }
-  err[0] *= .86; err[1] *= .86; if (seq % 2 === 0) link?.send({ t: 'in', a: pending.slice(-6) });
+  err[0] *= .86; err[1] *= .86; if (seq % (link?.relayed ? 3 : 2) === 0) link?.sendFast({ t: 'in', a: pending.slice(-8) });
 }
 function clientView(now) { // others are shown ~100 ms in the past, smoothly; I am shown right now
   if (!snaps.length) return null; const at = now - (link?.relayed ? 190 : 105); let i = snaps.length - 1; while (i > 0 && snaps[i].at > at) i--;
@@ -282,7 +293,7 @@ function fullButtons() { const on = fullNow(), show = canFull() ? on || !standal
 $('fullhome').onclick = $('fullgame').onclick = toggleFull;
 for (const k of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(k, () => { fullButtons(); layout(); setTimeout(layout, 300); });
 let lock = null; async function wake(on) { try { if (on) { if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen'); } else { await lock?.release(); lock = null; } } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (playing || room) wake(true); room?.awake(); then = performance.now(); acc = 0; } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (playing || room || link) wake(true); room?.awake(); then = performance.now(); acc = 0; } });
 
 // ---------- pause, results, hints ----------
 function sheet(title, body, a, fa, b, fb) { $('sheettitle').textContent = title; $('sheetbody').textContent = body; $('sheetA').textContent = a || ''; $('sheetA').disabled = false; $('sheetA').hidden = !a; $('sheetA').onclick = fa; $('sheetB').textContent = b || ''; $('sheetB').hidden = !b; $('sheetB').onclick = fb; $('sheet').hidden = false; }
@@ -337,12 +348,14 @@ function frame(now) {
   refusals(v, now / 1000);
   const oy = followY(v, paused ? 0 : dt);
   draw(sx, v, { ...view, oy, edge: view.pan ? (gh * dpr - oy) / view.k : H, nope, t: now / 1000, dt: paused ? 0 : dt, me: mySeat, names: seats.map(p => p?.name) });
-  if (link && link.quiet() > 2500) { hinted = '?'; $('hint').textContent = 'Waiting for the host…'; $('hint').classList.remove('off'); } else hints(v);
+  if (link && link.quiet() > 2500) { hinted = '?'; $('hint').textContent = 'Reconnecting…'; $('hint').classList.remove('off'); } else hints(v);
   if (v.phase === 'over') { if (shown !== 'over') { shown = 'over'; results(v); } } else { if (shown === 'over') $('sheet').hidden = true; shown = v.phase; }
 }
 let still = 0; addEventListener('pointermove', () => { document.body.classList.remove('idle'); clearTimeout(still); still = setTimeout(() => { if (tv) document.body.classList.add('idle'); }, 2500); });
-setInterval(() => { if (room) tellPing(); if (link && !running) link.send({ t: 'ping' }); }, 1000);
-function tellPing() { if (!running) room.all({ t: 'ping' }); }
+$('report').onclick = $('report2').onclick = async e => { const b = e.currentTarget, was = b.textContent; try { await navigator.clipboard.writeText(netReport()); b.textContent = 'Copied'; } catch { b.textContent = 'Could not copy'; } setTimeout(() => { b.textContent = was; }, 1800); };
+setInterval(() => { if (link && !running && !$('lobby').hidden) { const q = link.quiet() > 3000; if (q) $('lobbymsg').textContent = 'Reconnecting…'; else if ($('lobbymsg').textContent === 'Reconnecting…') { $('lobbymsg').textContent = '…'; drawSeats(); } }
+  if (room) tellPing(); if (link && !running) link.send({ t: 'ping' }); }, 1000);
+function tellPing() { room.all({ t: 'ping' }); for (const p of seats) if (p?.conn) room.send(p.conn, lobbyFor(p.conn)); } // a steady reminder of who sits where puts right anything a phone missed
 requestAnimationFrame(frame);
 
 function paintHow() { const x = $('howart').getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 680, 150); const w = S.newMatch(0); w.phase = 'play'; w.dew = w.dew.map(() => 1); w.jar = [9, 0]; const cut = (sx0, sy0, dx) => { const cv = document.createElement('canvas'); cv.width = 210; cv.height = 150; const c2 = cv.getContext('2d'); draw(c2, w, { k: 2.1, t: 1, dt: 0, ox: -sx0 * 2.1, oy: -sy0 * 2.1, hudOn: false }); x.drawImage(cv, dx, 0); }; Object.assign(w.p[S.PER], { x: 505, y: 130, air: 1, inv: 0, face: -1 }); w.p.forEach((p, i) => { p.inv = 0; if (i !== S.PER) p.dead = 1; }); Object.assign(w.p[1], { dead: 0, ride: 1, x: 420, y: S.GROUND - 26 }); cut(455, 85, 0); cut(130, 155, 235); cut(370, 355, 470); }
