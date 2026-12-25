@@ -38,9 +38,11 @@
 
 <main id="joining" class="screen" hidden>
   <h2>Join a game</h2>
+  <button id="scan" class="big" hidden>Scan the QR code</button>
   <label class="field" for="code">Room code <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
   <button id="dojoin" class="big">Join</button>
   <p class="note" id="joinmsg" role="status"></p>
+  <div id="useapp" hidden><p>For full screen, play from your Home Screen</p><ol><li>Open the Moth Court app. <button id="addapp">Don't have it yet?</button></li><li>Tap Join a game.</li><li>Scan the QR code again, or type <strong id="appcode"></strong>.</li></ol></div>
   <div class="links"><button class="back">Back</button></div>
 </main>
 
@@ -85,6 +87,7 @@
   <p>Got a TV? Open the game on a computer plugged into it and choose "Host on this screen". Everyone plays on their phone, and the match starts once all the players are ready.</p>
   <button class="big shut">Got it</button>
 </dialog>
+<dialog id="scanner"><h2>Scan the QR code</h2><div id="viewport"><video id="cam" playsinline muted autoplay></video></div><p id="scanmsg" role="status"></p><label id="snap" class="alt" for="photo">Take a photo of it instead</label><input id="photo" type="file" accept="image/*" capture="environment"><button class="big" id="scanstop">Cancel</button></dialog>
 <dialog id="installer"><h2 id="insttitle">Install Moth Court</h2><p id="instwhy" hidden>iPhones only show websites full screen when they are opened from the Home Screen. Add it once and it always opens that way.</p><ol id="steps"></ol><p class="note">It's free and opens full screen like any other app. Solo games work offline.</p><button class="big shut">Got it</button></dialog>
 <script type="module" src="js/main.js"></script>
 </body>

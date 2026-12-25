@@ -34,7 +34,7 @@ button:active{transform:translateY(2px)}button:disabled{opacity:.5}
 @media(orientation:landscape) and (max-height:560px){
  #attract{height:100%}.screen{margin:0 0 0 auto;width:min(400px,54%);background:var(--ink);justify-content:center;gap:9px;padding-top:12px}#home{padding-top:12px}h1{font-size:38px}.big{min-height:50px}
  #lobby{margin:auto;width:100%;max-width:860px;display:grid;grid-template-columns:1fr 1.25fr;align-content:center;gap:10px 26px}#lobby>*{grid-column:1}#lobby #seats{grid-column:2;grid-row:1/span 8;align-content:center}#lobbytitle{font-size:24px}#qr{width:96px;height:96px}[data-at=lobby] #attract{display:none}}
-@media(orientation:portrait) and (max-width:699px){[data-at=lobby] #attract{display:none}}
+@media(orientation:portrait) and (max-width:699px){[data-at=lobby] #attract,[data-at=joining] #attract{display:none}}
 @media(min-width:700px) and (min-height:561px){#attract{height:100%}.screen{margin:0 0 0 auto;max-width:440px;background:var(--ink);justify-content:center}#home{padding-top:20px}}
 body.playing{overflow:hidden;position:fixed;inset:0}
 #game{position:fixed;left:0;top:0;z-index:5;background:var(--ink);overflow:hidden;touch-action:none;transform-origin:0 0}
@@ -52,6 +52,10 @@ body.keys #ring,body.keys #btn{display:none}
 dialog{border:0;border-radius:20px;background:var(--cream);color:var(--ink);width:min(460px,calc(100% - 28px));max-height:calc(100% - 28px);padding:22px;overflow-y:auto}dialog::backdrop{background:#0c2624cc}
 dialog[open]{display:grid;gap:13px}dialog ul,dialog ol{margin:0;padding-left:22px;display:grid;gap:8px}dialog .big{background:var(--ink);color:var(--cream)}#howart{width:100%;border-radius:12px;background:#1f5a52}
 .glyph{display:inline-block;vertical-align:-5px;width:22px;height:22px}
+/* scanning, and playing from the installed app */
+#viewport{aspect-ratio:1;max-height:52vh;background:var(--ink);border-radius:14px;overflow:hidden;justify-self:center;width:100%}#viewport[hidden]{display:none}#cam{width:100%;height:100%;object-fit:cover}
+#photo{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none}#snap{display:grid;place-items:center;min-height:48px;border-radius:14px;cursor:pointer}#photo:focus-visible+*{outline:3px solid var(--frost)}
+#useapp{background:var(--deep);border-radius:14px;padding:13px 16px;font-size:15.5px}#useapp p{font-weight:750}#useapp ol{margin:6px 0 0;padding-left:20px;display:grid;gap:4px}#useapp strong{color:var(--gold);letter-spacing:.06em}#useapp button{background:none;padding:0;min-height:0;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 /* ready up */
 #lobbymsg.loud{font:400 26px/1.1 Lilita,sans-serif;color:var(--gold);opacity:1;text-align:center}
 .seat.rdy{border-color:var(--gold)}.seat.rdy span::after{content:" \2713";color:var(--gold)}.seat.me.rdy span::after{color:#7a5a00}#ready.alt{min-height:58px}

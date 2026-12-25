@@ -3,6 +3,7 @@ import { newBot, think } from './bots.js';
 import { draw, burst, clearBits, TEAM, HUD, setChristmas } from './draw.js';
 import { play, unlock, buzz, isMuted, setMuted } from './sound.js';
 import { openRoom, joinRoom, cleanCode } from './net.js';
+import { startCamera, stopCamera, readPhoto } from './scan.js';
 
 const $ = id => document.getElementById(id), { W, H, HZ, LEFT, RIGHT, DOWN, JUMP } = S;
 const PREVIEW = document.documentElement.hasAttribute('data-preview');
@@ -49,7 +50,7 @@ $('tvhost').onclick = async () => {
   } catch { toast('Could not open a room. Check your internet and try again.'); }
   b.disabled = false; b.textContent = was;
 };
-$('join').onclick = () => { unlock(); $('joinmsg').textContent = ''; show('joining'); $('code').focus(); };
+$('join').onclick = () => { unlock(); $('joinmsg').textContent = ''; $('useapp').hidden = true; $('scan').hidden = !canScan; show('joining'); if ($('scan').hidden) $('code').focus(); };
 $('code').addEventListener('input', () => { $('code').value = cleanCode($('code').value); });
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('dojoin').click(); });
 $('dojoin').onclick = () => { unlock(); goBig(); connect(cleanCode($('code').value)); };
@@ -230,6 +231,12 @@ for (const k of ['touchmove', 'gesturestart', 'contextmenu', 'dblclick']) docume
 let gw = 0, gh = 0, view = { k: 1, ox: 0, oy: 0 }, dpr = 1; const stage = $('stage'), sx = stage.getContext('2d', { alpha: false }), att = $('attract'), ax = att.getContext('2d', { alpha: false });
 const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(probe);
 function restPads() { ring.style.left = view.pl + 'px'; ring.style.top = gh - 70 + 'px'; }
+const SEEN = 420; let camY = null; // the arena without the bottom strip of soil, where nothing happens
+function followY(v, dt) {
+  if (!view.pan) { camY = null; return view.oy; } const { max, tall } = view.pan, me = v.p[mySeat], aim = me && !me.dead ? Math.max(0, Math.min(max, me.y - 14 - tall / 2)) : camY ?? max;
+  camY = camY == null ? aim : camY + (aim - camY) * Math.min(1, dt * 5); return view.oy - Math.round(Math.min(max, camY) * view.k);
+}
+if (location.hostname === 'localhost') window.mothView = () => ({ ...view, oy: view.oy - Math.round((camY || 0) * view.k), dpr, gw, gh });
 function layout() {
   dpr = Math.min(2.5, devicePixelRatio || 1);
   if (!playing) { const r = att.getBoundingClientRect(); if (r.width) { att.width = r.width * dpr; att.height = r.height * dpr; } return; }
@@ -238,9 +245,10 @@ function layout() {
   const cs = getComputedStyle(probe), v = s => parseFloat(cs['padding' + s]) || 0, L = turned ? v('Top') : v('Left'), R = turned ? v('Bottom') : v('Right'), B = turned ? v('Left') : v('Bottom'), T = turned ? v('Right') : v('Top');
   // Side strips just wide enough for thumbs and the notch. The notch only takes the middle of an edge, so controls sit in the corners.
   const touch = !tv && matchMedia('(pointer:coarse)').matches, gl = touch ? Math.max(70, L + 4) : L + 8, gr = touch ? Math.max(70, R + 4) : R + (tv ? 8 : 60), wide = (gw - gl - gr) / W;
-  const top = Math.min(wide, (gh - T - 4) / (H + HUD)), side = Math.min(wide, (gh - T) / H), beside = touch && side > top * 1.01, k = beside ? side : top; // score beside the arena when that makes it bigger
-  const x0 = gl + (gw - gl - gr - W * k) / 2, y0 = beside ? T + (gh - T - H * k) / 2 : T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1);
-  view = { k: k * dpr, ox: Math.round(x0 * dpr), oy: Math.round(y0 * dpr), side: beside ? { l: Math.max(35, x0 / 2) * dpr, r: (gw - Math.max(35, x0 / 2)) * dpr, y: (T + 62) * dpr, s: dpr } : null };
+  const top = Math.min(wide, (gh - T - 4) / (H + HUD)), side = Math.min(wide, (gh - T) / SEEN * 1.25), beside = touch && side > top * 1.01, k = beside ? side : top; // score beside the arena when that makes it bigger
+  const x0 = gl + (gw - gl - gr - W * k) / 2, tall = (gh - T) / k, y0 = beside ? T + Math.max(0, gh - T - H * k) / 2 : T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1);
+  view = { k: k * dpr, ox: Math.round(x0 * dpr), oy: Math.round(y0 * dpr), side: beside ? { l: Math.max(35, x0 / 2) * dpr, r: (gw - Math.max(35, x0 / 2)) * dpr, y: (T + 62) * dpr, s: dpr } : null,
+    pan: beside && tall < SEEN ? { max: SEEN - tall, tall } : null }; // browser bars leave too little height: fill the width and follow the player up and down
   view.pl = 45; stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'), q = $('quit'), f = $('fullgame'); bt.style.right = '45px'; bt.style.top = gh - 70 + 'px';
   q.style.right = f.style.right = touch ? '14px' : '10px'; q.style.top = T + 6 + 'px'; f.style.top = T + (beside ? 142 : 54) + 'px';
   const j = $('tvjoin'); j.style.top = y0 + 421 * k + 'px'; j.style.fontSize = 15 * k + 'px'; $('hint').style.fontSize = tv ? 24 * k + 'px' : '';
@@ -275,6 +283,7 @@ function results(v) {
 function hints(v) {
   const p = v.p[mySeat]; let h = '', key = '';
   if (v.phase === 'count') { const n = Math.ceil(v.t / HZ); key = 'c' + n + v.round; h = v.t > 2 * HZ ? (!p ? `Round ${v.round + 1}: ${S.ARENAS[v.arena].name}` : v.size === 1 ? 'Queens only. First to three knockouts' : p.role === 'q' ? `You're the ${TEAM[p.team].name} queen. Tap to fly, hit from above` : `You're a ${TEAM[p.team].name} grub. Grab dew`) : String(n); if (key !== hinted && v.t <= 2 * HZ && !tvRoom) play('tick'); }
+  if (v.phase === 'count' && v.round === 0 && turned && !fullNow() && !standalone() && v.t > 2 * HZ) { key = 'turn'; h = 'Turn your phone sideways for a bigger picture'; }
   else if (v.phase === 'end') { key = 'e' + v.round; h = `${TEAM[v.winner].name} ${HOW[v.how]}`; }
   else if (v.phase === 'play') {
     if (!p) { if (v.clock > S.DUSK && v.clock < S.DUSK + 150) { key = 'dusk'; h = 'The beetle is speeding up'; } }
@@ -310,7 +319,8 @@ function frame(now) {
   if (!v) { $('hint').textContent = 'Joining the match…'; $('hint').classList.remove('off'); return; }
   if (!link) events(m.ev);
   refusals(v, now / 1000);
-  draw(sx, v, { ...view, nope, t: now / 1000, dt: paused ? 0 : dt, me: mySeat, names: seats.map(p => p?.name) });
+  const oy = followY(v, paused ? 0 : dt);
+  draw(sx, v, { ...view, oy, edge: view.pan ? (gh * dpr - oy) / view.k : H, nope, t: now / 1000, dt: paused ? 0 : dt, me: mySeat, names: seats.map(p => p?.name) });
   if (link && link.quiet() > 2500) { hinted = '?'; $('hint').textContent = 'Waiting for the host…'; $('hint').classList.remove('off'); } else hints(v);
   if (v.phase === 'over') { if (shown !== 'over') { shown = 'over'; results(v); } } else { if (shown === 'over') $('sheet').hidden = true; shown = v.phase; }
 }
@@ -333,6 +343,20 @@ else {
     installSteps();
   };
 }
+// ---------- scanning a room's QR code, so the installed app can join without going through the browser ----------
+const NOPE = { other: 'That QR code is not a Moth Court room.', dark: 'The camera is not showing a picture. Take a photo instead, or type the code.', none: 'No QR code found in that photo. Try moving closer.' };
+function gotCode(c) { stopCamera(); $('scanner').close(); $('code').value = c; buzz(40); connect(c); }
+const canScan = !PREVIEW && matchMedia('(pointer:coarse)').matches;
+$('scan').onclick = async () => {
+  unlock(); goBig(); $('viewport').hidden = false; $('scanmsg').textContent = 'Point the camera at the code on the TV or the host\'s phone.'; $('scanner').showModal();
+  try { await startCamera($('cam'), (k, c) => { if (k === 'room') gotCode(c); else { $('scanmsg').textContent = NOPE[k]; if (k === 'dark') $('viewport').hidden = true; } }); if (!$('scanner').open) stopCamera(); }
+  catch (e) { $('viewport').hidden = true; $('scanmsg').textContent = e.name === 'NotAllowedError' ? 'The camera is blocked for this app. Take a photo instead, or type the code.' : 'The live camera is not available here. Take a photo instead, or type the code.'; }
+};
+$('photo').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('scanmsg').textContent = 'Reading the photo…'; try { gotCode(await readPhoto(f)); } catch (x) { $('scanmsg').textContent = NOPE[x.message] || NOPE.none; } };
+$('scanstop').onclick = () => $('scanner').close(); $('scanner').addEventListener('close', stopCamera);
+$('addapp').onclick = () => { $('insttitle').textContent = 'Install Moth Court'; $('instwhy').hidden = false; installSteps(); };
+// arrived by invite link: join straight away here, or, on an iPhone's browser, from the full-screen app
+function invited(c) { $('scan').hidden = true; $('code').value = c; show('joining'); $('joinmsg').textContent = 'You are invited. Tap Join.'; $('appcode').textContent = c; $('useapp').hidden = !(ios && !standalone() && !canFull()); }
 function installSteps() {
     const SHARE = '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
     const steps = inApp ? ['You are inside another app. Open its menu and choose to open this page in ' + (ios ? 'Safari' : 'Chrome') + '.', 'Then tap Install again.'] : ios ? [`Tap Share ${SHARE}. On newer iPhones it may be inside the ••• menu.`, 'Scroll down and tap <strong>Add to Home Screen</strong>.', 'Tap <strong>Add</strong>. Moth Court is now on your home screen.'] : ['Open this page in Chrome and tap the ⋮ menu.', 'Tap <strong>Add to Home screen</strong>, then <strong>Install</strong>.'];
@@ -340,7 +364,7 @@ function installSteps() {
 }
 if (!PREVIEW) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  const c = cleanCode(location.hash.slice(1)); if (c.length === 4) { $('code').value = c; show('joining'); $('joinmsg').textContent = 'You are invited. Tap Join.'; }
-  addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length === 4 && !playing && !room && !link) { $('code').value = h; show('joining'); $('joinmsg').textContent = 'You are invited. Tap Join.'; } });
+  const c = cleanCode(location.hash.slice(1)); if (c.length === 4) invited(c);
+  addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length === 4 && !playing && !room && !link) invited(h); });
 }
 fullButtons(); layout(); document.fonts?.load('20px Lilita').catch(() => {});

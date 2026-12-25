@@ -188,7 +188,7 @@ function hudSide(m, v) {
 // ---------- the whole picture ----------
 // view: {k: px per world unit, ox, oy: world origin on the canvas}
 export function draw(ctx, m, o) {
-  c = ctx; const { k, t, dt, me = -1, names = [], nope = {}, hudOn = true, ox = 0, oy = 0 } = o, A = ARENAS[m.arena];
+  c = ctx; const { k, t, dt, me = -1, names = [], nope = {}, hudOn = true, ox = 0, oy = 0, edge = H } = o, A = ARENAS[m.arena];
   c.save(); c.translate(ox, oy); const pics = scenery(m.arena, k); c.drawImage(pics[Math.floor(t * 1.4) % pics.length], 0, 0); c.scale(k, k);
   c.beginPath(); c.rect(0, 0, W, H); c.clip();
   const mine = me >= 0 && m.phase === 'play' && !m.p[me].dead && m.p[me].dew ? m.p[me] : null; // I am carrying dew: show where it can go
@@ -209,6 +209,10 @@ export function draw(ctx, m, o) {
       if (p.stun > 12) label('?', 0, -36, 16, '#ffd84d', 'center', INK);
       c.scale(p.face < 0 ? -1.2 : 1.2, 1.2); if (p.role === 'g') grub(p, T, t); else moth(p, T, t, p.role === 'q'); c.restore();
     }
+  }
+  if (m.size > 1 && edge < GROUND - 14) { // the beetle is below the picture: mark where it is, ringed in its rider's colour
+    const x = m.beetle.x, y = edge - 13, r = m.beetle.rider; ell(x, y, 13, 11, 'rgba(9,30,28,.8)'); if (r >= 0) { c.strokeStyle = TEAM[m.p[r].team].c; c.lineWidth = 2.5; c.beginPath(); c.ellipse(x, y, 13, 11, 0, 0, TAU); c.stroke(); }
+    ell(x, y, 8.5, 6.5, '#7c5a12'); ell(x, y - .8, 7, 5.2, '#f6c62f'); poly([[x - 4, y + 7.5], [x + 4, y + 7.5], [x, y + 12]], '#f6c62f');
   }
   if (xmas) snowfall(t); sparks(dt); c.restore(); if (o.side) hudSide(m, o.side); else if (hudOn) { c.save(); c.translate(ox, oy - HUD * k); c.scale(k, k); hud(m); c.restore(); }
 }
