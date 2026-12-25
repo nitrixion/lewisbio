@@ -102,6 +102,9 @@ js/sim.js     rules, arenas and tuning numbers
 js/bots.js    computer players
 js/draw.js    all the artwork
 js/net.js     online play: phones connect directly, the free PeerJS broker introduces them
+js/relay.js   backup route through public MQTT servers when phones can't connect directly
+js/scan.js    reads a room's QR code with the camera
 js/main.js    menus, touch controls, hosting and joining
-sw.js         offline copy (add any new file to its list)
+sw.js         saved copy of each release: change the number in CACHE every time you
+              change the game, and add any new file to its list
 ```

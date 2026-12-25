@@ -18,6 +18,7 @@ let mySeat = 1, level = store.get('level') || 'normal';
 let room = null, link = null, code = ''; // room: I host. link: I joined someone.
 let m = null, bots = [], remote = [], running = false, paused = false, lastEv = 0, playing = false;
 let tv = false, countAt = 0, countShown = 0, overAt = 0, emptyAt = 0; // tv: this computer hosts and shows the game but does not play
+let matchNo = 0, shuffled = false; // which match this is, and whether spots were just mixed up
 let tvRoom = false, readies = [], countLeft = 0;                   // the same, as told to a phone that joined
 let snaps = [], pred = null, pending = [], seq = 0, err = [0, 0], tickN = 0, hinted = '';
 
@@ -25,7 +26,7 @@ let snaps = [], pred = null, pending = [], seq = 0, err = [0, 0], tickN = 0, hin
 if (location.hostname === 'localhost') window.mothDebug = () => ({ m, pred, err, snaps: snaps.length, seats: seats.map(p => p?.name), mySeat, running, tv, countShown, v: snaps[snaps.length - 1] });
 function show(id) { document.body.dataset.at = id || 'game'; for (const s of ['home', 'joining', 'lobby']) $(s).hidden = s !== id; $('attract').hidden = !id; document.body.classList.toggle('playing', !id); $('game').hidden = !!id; playing = !id; if (id) scrollTo(0, 0); layout(); }
 function leave(msg) {
-  room?.close(); link?.close(); if (mySeat < 0) mySeat = 1; tv = tvRoom = false; countAt = countShown = overAt = emptyAt = 0; document.body.classList.remove('tv', 'idle'); room = link = null; code = ''; running = false; m = null; seats = Array(S.SEATS).fill(null); $('sheet').hidden = true;
+  attempt++; busy = shuffled = false; $('dojoin').disabled = false; room?.close(); link?.close(); if (mySeat < 0) mySeat = 1; tv = tvRoom = false; countAt = countShown = overAt = emptyAt = 0; document.body.classList.remove('tv', 'idle'); room = link = null; code = ''; running = false; m = null; seats = Array(S.SEATS).fill(null); $('sheet').hidden = true;
   if (location.hash) history.replaceState(null, '', location.pathname); wake(false); try { screen.orientation?.unlock?.(); } catch {}
   if (msg) { $('joinmsg').textContent = msg; show('joining'); } else show('home');
 }
@@ -91,7 +92,7 @@ const isReady = s => (link ? !!readies[s] : !!seats[s]?.ready);
 function readyText(phone) {
   const all = seats.map((p, s) => s).filter(s => seats[s]), n = all.filter(isReady).length, left = link ? countLeft : countShown;
   if (left > 0) return `Starting in ${left}`; if (!all.length) return 'Waiting for players';
-  if (phone && !isReady(mySeat)) return 'Tap Ready when you are set. Bots fill the empty spots.'; return `${n} of ${all.length} ready`;
+  if (phone && !isReady(mySeat)) return shuffled ? 'New spots for everyone! Tap Ready, or pick another spot.' : 'Tap Ready when you are set. Bots fill the empty spots.'; return `${n} of ${all.length} ready`;
 }
 $('ready').onclick = () => { unlock(); play('pick'); link?.send({ t: 'ready', v: !isReady(mySeat) }); };
 // The match starts five seconds after everyone is ready. Anyone new, or anyone who changes their mind, stops the count.
@@ -99,7 +100,7 @@ function readyCheck() {
   if (!tv || !room) return; const now = performance.now(), people = seats.filter(p => p?.conn), all = people.length > 0 && people.every(p => p.ready);
   if (running) {
     if (people.length) emptyAt = 0; else { emptyAt ||= now; if (now - emptyAt > 15000) { emptyAt = 0; return toLobby(); } }
-    if (m?.phase !== 'over') { overAt = 0; return; } overAt ||= now; if (all || now - overAt > 15000) toLobby(); return;
+    if (m?.phase !== 'over') { overAt = 0; return; } overAt ||= now; if (all || now - overAt > 15000) { shuffleSeats(); toLobby(); } return;
   }
   if (!all) { if (countAt) { countAt = countShown = 0; tellLobby(); } return; }
   countAt ||= now + 5000; const left = Math.max(0, Math.ceil((countAt - now) / 1000)); if (!left) { countAt = countShown = 0; return startMatch(); }
@@ -129,7 +130,7 @@ async function drawInvite() {
 $('start').onclick = () => { unlock(); goBig(); startMatch(); };
 
 // ---------- hosting ----------
-const lobbyFor = c => ({ t: 'lobby', seats: seats.map(p => p && p.name), you: seats.findIndex(p => p && p.conn === c), on: running, code, size, tv, rd: seats.map(p => !!p?.ready), n: countShown });
+const lobbyFor = c => ({ t: 'lobby', seats: seats.map(p => p && p.name), you: seats.findIndex(p => p && p.conn === c), on: running, code, size, tv, rd: seats.map(p => !!p?.ready), n: countShown, no: matchNo, sh: shuffled });
 function tellLobby() { drawSeats(); if (room) for (const p of seats) if (p?.conn) room.send(p.conn, lobbyFor(p.conn)); }
 // newcomers go to the smaller side, as grubs first
 function nextSeat() { const n = [0, 1].map(t => seats.filter((p, s) => p && S.teamOf(s) === t).length); return seats.map((p, s) => s).filter(s => !seats[s] && S.inPlay(s, size)).sort((a, b) => n[S.teamOf(a)] - n[S.teamOf(b)] || S.teamOf(b) - S.teamOf(a) || S.isQueenSeat(a) - S.isQueenSeat(b) || a - b)[0] ?? -1; }
@@ -149,10 +150,23 @@ function hostHears(c, d) {
   else if (d.t === 'bye' && s >= 0) hostLoses(c);
 }
 function hostLoses(c) { const s = seats.findIndex(p => p && p.conn === c); if (s < 0) return; seats[s] = null; remote[s] = null; tellLobby(); }
+// After a match everyone gets a new random spot: sides stay even, and last match's queens sit out the crown if anyone else can wear it.
+function shuffleSeats() {
+  const any = a => a[Math.random() * a.length | 0], people = seats.map((p, s) => p && Object.assign(p, { wasQueen: S.isQueenSeat(s) })).filter(Boolean); if (!people.length) return;
+  for (let i = people.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [people[i], people[j]] = [people[j], people[i]]; }
+  people.sort((a, b) => b.wasQueen - a.wasQueen); // last match's queens go to opposite sides
+  const first = Math.random() < .5 ? 0 : 1, sides = [[], []], next = Array(S.SEATS).fill(null); people.forEach((p, i) => sides[(i + first) % 2].push(p));
+  sides.forEach((list, t) => {
+    const could = list.length < size ? [...list, null] : list, fresh = could.filter(p => !p?.wasQueen), queen = list.length ? any(fresh.length ? fresh : could) : null; // null: a bot takes the crown
+    const free = Array.from({ length: size - 1 }, (_, i) => i + 1); if (queen) next[t * S.PER] = queen;
+    for (const p of list) if (p !== queen) next[t * S.PER + free.splice(Math.random() * free.length | 0, 1)[0]] = p;
+  });
+  seats = next; if (mySeat >= 0) mySeat = seats.findIndex(p => p?.id === 'me'); remote = seats.map(() => ({ q: [], last: 0, ack: 0 })); shuffled = true;
+}
 function startMatch() {
   m = S.newMatch(Math.random() * S.ARENAS.length | 0, size); bots = seats.map(() => newBot(level)); remote = seats.map(() => ({ q: [], last: 0, ack: 0 }));
   for (const p of seats) if (p) p.ready = false;
-  running = true; paused = false; enter(); tellLobby();
+  matchNo++; shuffled = false; running = true; paused = false; enter(); tellLobby();
 }
 function enter() { lastEv = 0; clearBits(); nope = {}; touching = {}; snaps = []; pred = null; pending = []; seq = 0; err = [0, 0]; hinted = ''; acc = 0; $('sheet').hidden = true; show(null); wake(true); }
 function hostTick(bits) {
@@ -164,20 +178,22 @@ function hostTick(bits) {
 }
 
 // ---------- joining ----------
+let busy = false, attempt = 0; // connecting right now; a newer attempt, or leaving, cancels an older one
 async function connect(c, want = -1, tries = 0) {
   if (c.length !== 4) { $('joinmsg').textContent = 'The code is four letters.'; return false; }
-  $('dojoin').disabled = true; $('joinmsg').textContent = tries ? 'Reconnecting…' : 'Connecting…'; store.set('name', nick());
+  const my = ++attempt; $('dojoin').disabled = true; $('joinmsg').textContent = tries ? 'Reconnecting…' : 'Connecting…'; store.set('name', nick());
   try {
-    link = await joinRoom(c, { onMessage: clientHears, onLost: () => { const s = mySeat; link = null; if (tries > 2) return leave('Lost the host. They may have closed the game.'); show('joining'); $('sheet').hidden = true; running = false; connect(c, s, tries + 1); } });
-    code = c; link.send({ t: 'hi', name: nick(), id: PID, want }); await drawInvite(); if (link) $('joinmsg').textContent = ''; $('dojoin').disabled = false; return true;
+    busy = true; code = c; const got = await joinRoom(c, { onStage: () => { if (my === attempt) $('joinmsg').textContent = 'Trying another route…'; }, onMessage: d => { if (my === attempt) clientHears(d); }, onLost: () => { if (my !== attempt) return; const s = mySeat; link = null; if (tries > 2) return leave('Lost the host. They may have closed the game.'); show('joining'); $('sheet').hidden = true; running = false; connect(c, s, tries + 1); } });
+    if (my !== attempt) { got.close(); return false; }
+    link = got; busy = false; link.send({ t: 'hi', name: nick(), id: PID, want }); await drawInvite(); if (link) $('joinmsg').textContent = ''; $('dojoin').disabled = false; return true;
   } catch (e) {
-    $('joinmsg').textContent = { 'peer-unavailable': 'No open room with that code. Check it with the host.', timeout: "Found nobody in time. If you're on mobile data, try joining the same Wi-Fi as the host." }[e.message] || 'Could not connect. Check your internet and try again.';
+    if (my !== attempt) return false; busy = false; code = ''; $('joinmsg').textContent = { 'peer-unavailable': 'No open room with that code. Check it with the host.', 'no-route': `Couldn't reach the host. Try the same Wi-Fi as the host, and turn off any VPN. (${e.detail})` }[e.message] || 'Could not connect. Check your internet and try again.';
     $('dojoin').disabled = false; return false;
   }
 }
 function clientHears(d) {
   if (d.t === 'full') { leave('That game is full.'); return; }
-  if (d.t === 'lobby') { if (!Array.isArray(d.seats)) return; size = Math.min(5, Math.max(1, d.size | 0 || 4)); tvRoom = !!d.tv; readies = Array.isArray(d.rd) ? d.rd : []; if (d.n && d.n !== countLeft) buzz(25); countLeft = d.n | 0; seats = d.seats.slice(0, S.SEATS).map(n => (n ? { name: cleanName(n) } : null)); if (d.you >= 0) mySeat = d.you; if (d.on && !running) { running = true; m = null; enter(); } else if (!d.on) { running = false; m = null; if ($('lobby').hidden) lobby(); else drawSeats(); } return; }
+  if (d.t === 'lobby') { if (!Array.isArray(d.seats)) return; size = Math.min(5, Math.max(1, d.size | 0 || 4)); tvRoom = !!d.tv; readies = Array.isArray(d.rd) ? d.rd : []; if (d.n && d.n !== countLeft) buzz(25); countLeft = d.n | 0; seats = d.seats.slice(0, S.SEATS).map(n => (n ? { name: cleanName(n) } : null)); if (d.you >= 0) mySeat = d.you; shuffled = !!d.sh; if (d.on && (!running || d.no !== matchNo)) { matchNo = d.no; running = true; m = null; enter(); } else if (!d.on) { running = false; m = null; if ($('lobby').hidden) lobby(); else drawSeats(); } return; }
   if (d.t !== 's' || !running) return;
   let s; try { s = S.unpack(d.s); } catch { return; }
   const last = snaps[snaps.length - 1]; if (last && last.arena === s.arena && last.round === s.round && s.phase === last.phase && s.clock < last.clock) return; // arrived out of order
@@ -194,7 +210,7 @@ function clientTick(bits) {
   err[0] *= .86; err[1] *= .86; if (seq % 2 === 0) link?.send({ t: 'in', a: pending.slice(-6) });
 }
 function clientView(now) { // others are shown ~100 ms in the past, smoothly; I am shown right now
-  if (!snaps.length) return null; const at = now - 105; let i = snaps.length - 1; while (i > 0 && snaps[i].at > at) i--;
+  if (!snaps.length) return null; const at = now - (link?.relayed ? 190 : 105); let i = snaps.length - 1; while (i > 0 && snaps[i].at > at) i--;
   const a = snaps[i], b = snaps[i + 1], last = snaps[snaps.length - 1]; if (a.arena !== last.arena || a.round !== last.round) return last;
   const f = b ? Math.max(0, Math.min(1, (at - a.at) / (b.at - a.at || 1))) : 0;
   const v = { ...last, p: last.p.map((p, s) => { const A = a.p[s], B = b ? b.p[s] : A; if (A.dead || B.dead) return { ...B, dead: A.dead && B.dead ? 1 : A.dead ? 1 : 0, x: A.x, y: A.y }; const dx = S.dxTo(A.x, B.x), jump = Math.abs(dx) > 60; return { ...B, x: jump ? B.x : S.wrap(A.x + dx * f), y: jump ? B.y : A.y + (B.y - A.y) * f }; }) };
@@ -243,13 +259,13 @@ function layout() {
   turned = !tv && innerHeight > innerWidth && matchMedia('(pointer:coarse)').matches; gw = turned ? innerHeight : innerWidth; gh = turned ? innerWidth : innerHeight;
   const g = $('game'); g.style.width = gw + 'px'; g.style.height = gh + 'px'; g.style.transform = turned ? `translateX(${innerWidth}px) rotate(90deg)` : '';
   const cs = getComputedStyle(probe), v = s => parseFloat(cs['padding' + s]) || 0, L = turned ? v('Top') : v('Left'), R = turned ? v('Bottom') : v('Right'), B = turned ? v('Left') : v('Bottom'), T = turned ? v('Right') : v('Top');
-  // Side strips just wide enough for thumbs and the notch. The notch only takes the middle of an edge, so controls sit in the corners.
-  const touch = !tv && matchMedia('(pointer:coarse)').matches, gl = touch ? Math.max(70, L + 4) : L + 8, gr = touch ? Math.max(70, R + 4) : R + (tv ? 8 : 60), wide = (gw - gl - gr) / W;
+  // Side strips just wide enough for thumbs and the notch. Sideways, the notch only takes the middle of an edge, so controls sit in the corners. Upright, the status bar takes that whole end, so everything moves past it.
+  const touch = !tv && matchMedia('(pointer:coarse)').matches, gl = turned ? Math.max(70, L + 60) : touch ? Math.max(70, L + 4) : L + 8, gr = touch ? Math.max(70, R + 4) : R + (tv ? 8 : 60), wide = (gw - gl - gr) / W;
   const top = Math.min(wide, (gh - T - 4) / (H + HUD)), side = Math.min(wide, (gh - T) / SEEN * 1.25), beside = touch && side > top * 1.01, k = beside ? side : top; // score beside the arena when that makes it bigger
   const x0 = gl + (gw - gl - gr - W * k) / 2, tall = (gh - T) / k, y0 = beside ? T + Math.max(0, gh - T - H * k) / 2 : T + HUD * k + (gh - T - (H + HUD) * k) * (gh - (H + HUD) * k > 60 ? .4 : 1);
-  view = { k: k * dpr, ox: Math.round(x0 * dpr), oy: Math.round(y0 * dpr), side: beside ? { l: Math.max(35, x0 / 2) * dpr, r: (gw - Math.max(35, x0 / 2)) * dpr, y: (T + 62) * dpr, s: dpr } : null,
+  view = { k: k * dpr, ox: Math.round(x0 * dpr), oy: Math.round(y0 * dpr), side: beside ? { l: (turned ? L + (x0 - L) / 2 : Math.max(35, x0 / 2)) * dpr, r: (gw - Math.max(35, x0 / 2)) * dpr, y: (T + 62) * dpr, s: dpr } : null,
     pan: beside && tall < SEEN ? { max: SEEN - tall, tall } : null }; // browser bars leave too little height: fill the width and follow the player up and down
-  view.pl = 45; stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'), q = $('quit'), f = $('fullgame'); bt.style.right = '45px'; bt.style.top = gh - 70 + 'px';
+  view.pl = turned ? L + 45 : 45; stage.width = gw * dpr; stage.height = gh * dpr; restPads(); const bt = $('btn'), q = $('quit'), f = $('fullgame'); bt.style.right = '45px'; bt.style.top = gh - 70 + 'px';
   q.style.right = f.style.right = touch ? '14px' : '10px'; q.style.top = T + 6 + 'px'; f.style.top = T + (beside ? 142 : 54) + 'px';
   const j = $('tvjoin'); j.style.top = y0 + 421 * k + 'px'; j.style.fontSize = 15 * k + 'px'; $('hint').style.fontSize = tv ? 24 * k + 'px' : '';
 }
@@ -271,19 +287,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------- pause, results, hints ----------
 function sheet(title, body, a, fa, b, fb) { $('sheettitle').textContent = title; $('sheetbody').textContent = body; $('sheetA').textContent = a || ''; $('sheetA').disabled = false; $('sheetA').hidden = !a; $('sheetA').onclick = fa; $('sheetB').textContent = b || ''; $('sheetB').hidden = !b; $('sheetB').onclick = fb; $('sheet').hidden = false; }
 const byeAndLeave = () => { link?.send({ t: 'bye' }); leave(); };
-$('quit').onclick = () => { if (!$('sheet').hidden && $('sheettitle').textContent !== 'Paused') return; if (!$('sheet').hidden) { $('sheet').hidden = true; paused = false; return; } paused = !room && !link; sheet('Paused', paused ? '' : 'The game keeps going for everyone else.', tv ? 'Keep watching' : 'Keep playing', () => { $('sheet').hidden = true; paused = false; }, tv ? 'Close the room' : 'Leave', byeAndLeave); };
+$('quit').onclick = () => { if (!$('sheet').hidden && $('sheettitle').textContent !== 'Paused') return; if (!$('sheet').hidden) { $('sheet').hidden = true; paused = false; return; } paused = !room && !link; sheet('Paused', paused ? '' : 'The game keeps going for everyone else.' + (link ? `\nConnection: ${link.relayed ? 'through a relay' : 'direct'}` : ''), tv ? 'Keep watching' : 'Keep playing', () => { $('sheet').hidden = true; paused = false; }, tv ? 'Close the room' : 'Leave', byeAndLeave); };
 function toLobby() { running = false; m = null; $('sheet').hidden = true; tellLobby(); lobby(); }
 const HOW = { crown: 'took the crown', jar: 'filled the jar', beetle: 'rode the beetle home' };
 function results(v) {
   const w = v.wins[0] > v.wins[1] ? 0 : 1, best = [...v.p].sort((a, b) => b.kills + b.brought * .7 - a.kills - a.brought * .7)[0], nm = s => (s === mySeat ? 'You' : seats[s]?.name || TEAM[S.teamOf(s)].name + ' bot'), me = v.p[mySeat];
   if (tv) return sheet(TEAM[w].name + ' wins the court', `${v.wins[0]} to ${v.wins[1]}\nStar of the match: ${nm(best.s)}\nReady up on your phones to play again`);
   if (tvRoom) return sheet(TEAM[w].name + ' wins the court', `${v.wins[0]} to ${v.wins[1]}\nYou: ${me.kills} knockouts, ${me.brought} dew\nStar of the match: ${nm(best.s)}`, 'Ready to play again', () => { link?.send({ t: 'ready', v: true }); $('sheetA').textContent = 'Waiting for others'; $('sheetA').disabled = true; }, 'Leave', byeAndLeave);
-  sheet(TEAM[w].name + ' wins the court', `${v.wins[0]} to ${v.wins[1]}\nYou: ${me.kills} knockouts, ${me.brought} dew\nStar of the match: ${nm(best.s)}`, link ? '' : 'Play again', () => startMatch(), link ? 'Leave' : 'Change spots', link ? byeAndLeave : toLobby);
+  sheet(TEAM[w].name + ' wins the court', `${v.wins[0]} to ${v.wins[1]}\nYou: ${me.kills} knockouts, ${me.brought} dew\nStar of the match: ${nm(best.s)}`, link ? '' : 'Play again', () => { shuffleSeats(); startMatch(); }, link ? 'Leave' : 'Change spots', link ? byeAndLeave : () => { shuffleSeats(); toLobby(); });
 }
 function hints(v) {
   const p = v.p[mySeat]; let h = '', key = '';
   if (v.phase === 'count') { const n = Math.ceil(v.t / HZ); key = 'c' + n + v.round; h = v.t > 2 * HZ ? (!p ? `Round ${v.round + 1}: ${S.ARENAS[v.arena].name}` : v.size === 1 ? 'Queens only. First to three knockouts' : p.role === 'q' ? `You're the ${TEAM[p.team].name} queen. Tap to fly, hit from above` : `You're a ${TEAM[p.team].name} grub. Grab dew`) : String(n); if (key !== hinted && v.t <= 2 * HZ && !tvRoom) play('tick'); }
-  if (v.phase === 'count' && v.round === 0 && turned && !fullNow() && !standalone() && v.t > 2 * HZ) { key = 'turn'; h = 'Turn your phone sideways for a bigger picture'; }
+  if (v.phase === 'count' && v.round === 0 && turned && !fullNow() && (ios || !standalone()) && v.t > 2 * HZ) { key = 'turn'; h = 'Turn your phone sideways for a bigger picture'; }
   else if (v.phase === 'end') { key = 'e' + v.round; h = `${TEAM[v.winner].name} ${HOW[v.how]}`; }
   else if (v.phase === 'play') {
     if (!p) { if (v.clock > S.DUSK && v.clock < S.DUSK + 150) { key = 'dusk'; h = 'The beetle is speeding up'; } }
@@ -363,8 +379,13 @@ function installSteps() {
     $('steps').innerHTML = steps.map(s => `<li>${s}</li>`).join(''); $('installer').showModal();
 }
 if (!PREVIEW) {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // an installed app can stay in memory for days: look for a new version when it comes back, and switch when nothing is going on
+    let had = !!navigator.serviceWorker.controller; let stale = false; const swap = () => { if (stale && !playing && !room && !link && !busy) location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { stale = had; had = true; swap(); }); setInterval(swap, 3000);
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+  }
   const c = cleanCode(location.hash.slice(1)); if (c.length === 4) invited(c);
-  addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length === 4 && !playing && !room && !link) invited(h); });
+  addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length !== 4 || room || h === code) return; if (link && playing && link.quiet() < 3000) return; if (link || playing || busy) leave(); invited(h); }); // a new code also gets you out of a room that has ended
 }
 fullButtons(); layout(); document.fonts?.load('20px Lilita').catch(() => {});
